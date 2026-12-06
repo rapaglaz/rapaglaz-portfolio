@@ -11,11 +11,7 @@ import {
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import {
-  bootstrapApplication,
-  provideClientHydration,
-  withEventReplay,
-} from '@angular/platform-browser';
+import { bootstrapApplication, provideClientHydration } from '@angular/platform-browser';
 import { provideRouter, withNavigationErrorHandler } from '@angular/router';
 import {
   provideTransloco,
@@ -95,7 +91,7 @@ export function initTranslocoDefaultLang(): Observable<unknown> {
 
 const baseProviders = [
   provideBrowserGlobalErrorListeners(),
-  ...(isDevMode() ? [] : [provideClientHydration(withEventReplay())]),
+  ...(isDevMode() ? [] : [provideClientHydration()]),
   provideHttpClient(withInterceptors([turnstileInterceptor])),
   provideTranslocoWithDynamicLang(),
 ];
