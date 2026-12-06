@@ -62,7 +62,7 @@ runs:
       run: pnpm run workers:check
 
     - name: Upload coverage reports
-      if: ${{ (inputs.mode == 'test' || inputs.mode == 'all') && always() }}
+      if: ${{ (inputs.mode == 'test' || inputs.mode == 'all') && !cancelled() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ inputs.coverage-artifact-name }}
