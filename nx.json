@@ -46,7 +46,10 @@
       "{projectRoot}/**/*",
       "!{projectRoot}/**/*.spec.ts",
       "!{projectRoot}/vitest.config.mjs",
-      "!{projectRoot}/tsconfig.json"
+      "!{projectRoot}/tsconfig.json",
+      {
+        "externalDependencies": []
+      }
     ]
   },
   "plugins": [
@@ -156,8 +159,5 @@
     "@nx/js": {
       "projectsAffectedByDependencyUpdates": "auto"
     }
-  },
-  "affected": {
-    "legacy": true
   }
 }
