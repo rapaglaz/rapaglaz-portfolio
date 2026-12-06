@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Translation, TranslocoLoader } from '@jsverse/transloco';
 import { map, Observable } from 'rxjs';
 import * as v from 'valibot';
@@ -9,7 +9,7 @@ const TranslationSchema = v.custom<Record<string, unknown>>(
   'A translation file must be an object',
 );
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TranslocoHttpLoader implements TranslocoLoader {
   private readonly http = inject(HttpClient);
 

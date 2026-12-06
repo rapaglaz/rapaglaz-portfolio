@@ -1,7 +1,7 @@
 import type { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import type { ComponentPortal } from '@angular/cdk/portal';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { ComponentRef, DestroyRef, inject, Injectable, Injector, PLATFORM_ID } from '@angular/core';
+import { ComponentRef, DestroyRef, inject, Injector, PLATFORM_ID, Service } from '@angular/core';
 import { LoggerService } from '@rapaglaz/shared/util';
 import { fromEvent, Subscription } from 'rxjs';
 import { ToastContainer, ToastType } from './toast-container';
@@ -10,7 +10,7 @@ const NAVBAR_OFFSET = 'var(--navbar-height, 5rem)';
 
 type PendingToast = { message: string; type: ToastType };
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ToastService {
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);

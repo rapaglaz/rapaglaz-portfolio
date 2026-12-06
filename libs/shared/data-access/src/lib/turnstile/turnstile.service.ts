@@ -1,6 +1,6 @@
 import type { Dialog, DialogRef } from '@angular/cdk/dialog';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { inject, Injectable, Injector, PLATFORM_ID } from '@angular/core';
+import { inject, Injector, PLATFORM_ID, Service } from '@angular/core';
 import {
   DEFAULT_LANG,
   injectActiveLang,
@@ -48,7 +48,7 @@ type WidgetContext = {
   subscriptions: Subscription;
 };
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TurnstileService {
   private readonly injector = inject(Injector);
   private readonly activeLang = injectActiveLang();

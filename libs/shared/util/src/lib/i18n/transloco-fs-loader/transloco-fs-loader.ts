@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import { Translation, TranslocoLoader } from '@jsverse/transloco';
 import { Observable, of } from 'rxjs';
 import { DEFAULT_LANG, isAvailableLang, type AvailableLang } from '../languages/languages';
@@ -10,7 +10,7 @@ const TRANSLATIONS: Record<AvailableLang, Translation> = {
   de: deTranslations,
 };
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TranslocoFsLoader implements TranslocoLoader {
   getTranslation(lang: string): Observable<Translation> {
     return of(TRANSLATIONS[isAvailableLang(lang) ? lang : DEFAULT_LANG]);
