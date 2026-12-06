@@ -1,6 +1,6 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpContext } from '@angular/common/http';
-import { inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { inject, PLATFORM_ID, Service } from '@angular/core';
 import { map, Observable, switchMap, throwError } from 'rxjs';
 import { API_BASE_URL } from '../api/api-urls.token';
 import { TurnstileConfigService } from '../turnstile/turnstile-config.service';
@@ -26,7 +26,7 @@ export function triggerBrowserDownload(document: Document, blob: Blob, filename:
   }
 }
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ProtectedDownloadService {
   private readonly http = inject(HttpClient);
   private readonly turnstileService = inject(TurnstileService);

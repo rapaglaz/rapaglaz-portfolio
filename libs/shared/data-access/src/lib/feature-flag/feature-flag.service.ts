@@ -1,6 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import { httpResource, HttpResourceRef } from '@angular/common/http';
-import { computed, inject, Injectable, Injector, PLATFORM_ID, Signal } from '@angular/core';
+import { computed, inject, Injector, PLATFORM_ID, Service, Signal } from '@angular/core';
 import * as v from 'valibot';
 import { API_FEATURE_FLAG_URL } from '../api/api-urls.token';
 
@@ -9,9 +9,7 @@ function readFlagValue(raw: unknown, flagName: string): boolean {
   return result.success && result.output[flagName];
 }
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class FeatureFlagService {
   private readonly flagUrl = inject(API_FEATURE_FLAG_URL);
   private readonly platformId = inject(PLATFORM_ID);

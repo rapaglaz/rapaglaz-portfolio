@@ -1,6 +1,6 @@
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { inject, PLATFORM_ID, Service } from '@angular/core';
 import { catchError, map, Observable, of, retry, shareReplay, throwError, timer } from 'rxjs';
 import * as v from 'valibot';
 import { API_BASE_URL } from '../api/api-urls.token';
@@ -15,9 +15,7 @@ function isTransientHttpError(error: unknown): boolean {
   return error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500);
 }
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class TurnstileConfigService {
   private readonly http = inject(HttpClient);
   private readonly document = inject(DOCUMENT);
