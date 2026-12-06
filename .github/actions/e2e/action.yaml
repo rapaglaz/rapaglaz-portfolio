@@ -46,7 +46,7 @@ runs:
     # Retries on CI turn a test that fails and then passes into a green job; list those tests.
     # Only reports, never fails the job.
     - name: Report flaky tests
-      if: always()
+      if: ${{ !cancelled() }}
       continue-on-error: true
       shell: bash
       env:
