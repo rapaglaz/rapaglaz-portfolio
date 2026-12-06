@@ -212,7 +212,7 @@ jobs:
   quality-check:
     needs: [lint, test, build, e2e-tests]
     runs-on: ubuntu-latest
-    if: always()
+    if: ${{ !cancelled() }}
     permissions: {}
     steps:
       - name: Check all required jobs passed
