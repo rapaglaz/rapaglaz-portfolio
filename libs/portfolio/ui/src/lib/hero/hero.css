@@ -84,6 +84,11 @@
   opacity: 0;
 }
 
+/* The new snakes of a split: twice the color of a normal trail, so the burst reads clearly */
+.hero-trail-fragment {
+  background: color-mix(in srgb, var(--color-primary) calc(var(--hero-trail-mix) * 2), transparent);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .hero-dot {
     animation: hero-dot-twinkle var(--dot-duration) ease-in-out

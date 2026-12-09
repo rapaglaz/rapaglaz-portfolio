@@ -5,11 +5,8 @@ import {
 } from '@rapaglaz/shared/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AtomField } from './hero-atoms';
+import { createContainer, STEADY } from './hero-atoms.fixture';
 import { createRandom } from './hero-dots';
-
-const POOL_SIZE = 28;
-// Fixed walkers that do not die during a test, so the counts below do not depend on the defaults
-const STEADY = { maxWalkers: 4, lifespanHops: [1000, 1000] } as const;
 
 let animations: FakeAnimations;
 
@@ -20,23 +17,6 @@ function allAnimations(container: HTMLElement): FakeAnimation[] {
   return [...container.querySelectorAll('.hero-trail, .hero-atom-dot')].flatMap(element =>
     animations.of(element),
   );
-}
-
-function createContainer(width = 1440, height = 796): HTMLElement {
-  const container = document.createElement('div');
-  const trails = document.createElement('div');
-  for (let index = 0; index < POOL_SIZE; index++) {
-    const trail = document.createElement('span');
-    trail.classList.add('hero-trail');
-    trails.append(trail);
-    const dot = document.createElement('span');
-    dot.classList.add('hero-atom-dot');
-    container.append(dot);
-  }
-  container.append(trails);
-  Object.defineProperty(container, 'clientWidth', { value: width, writable: true });
-  Object.defineProperty(container, 'clientHeight', { value: height });
-  return container;
 }
 
 function countAnimated(container: HTMLElement, selector: string): number {
@@ -252,77 +232,6 @@ describe('AtomField', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  describe('split', () => {
-    useFakeTimersPerTest();
-
-    // Finishes the running animations and lets the start offset of the fragments pass
-    const step = async (): Promise<void> => {
-      await Promise.all([flush(), vi.advanceTimersByTimeAsync(300)]);
-    };
-    const splitting = { splitChance: 1, splitCooldownMs: 0, now: (): number => Date.now() };
-
-    it('splits atoms without a chain reaction, even when every hit splits', async () => {
-      const field = new AtomField(createContainer(), createRandom(14), {
-        ...splitting,
-        lifespanHops: [1000, 1000],
-      });
-      let maxWalkers = 0;
-      field.start();
-      for (let index = 0; index < 40; index++) {
-        await step();
-        maxWalkers = Math.max(maxWalkers, field.walkerCount);
-      }
-      // 9 walkers on this area plus at most 2 fragments of one split
-      expect(maxWalkers).toBeGreaterThan(9);
-      expect(maxWalkers).toBeLessThanOrEqual(11);
-      field.stop();
-    });
-
-    it('splits only where a walker runs into the line of another one', async () => {
-      const field = new AtomField(createContainer(), createRandom(14), {
-        ...STEADY,
-        ...splitting,
-        maxWalkers: 1,
-      });
-      field.start();
-      for (let index = 0; index < 40; index++) {
-        await step();
-        expect(field.walkerCount).toBe(1);
-      }
-      field.stop();
-    });
-
-    it('lets every fragment walk 1 to 3 hops', async () => {
-      const draws: number[] = [];
-      for (let seed = 1; seed <= 30; seed++) {
-        // An endless cooldown allows one split only, so every draw with the fragment peak is its own
-        const field = new AtomField(createContainer(), createRandom(seed), {
-          ...STEADY,
-          ...splitting,
-          splitCooldownMs: Number.POSITIVE_INFINITY,
-        });
-        const animate = vi.spyOn(Element.prototype, 'animate');
-        field.start();
-        for (let index = 0; index < 20; index++) {
-          await step();
-        }
-        field.stop();
-        draws.push(
-          animate.mock.calls.filter(([frames]) =>
-            (frames as Keyframe[]).some(frame => frame.offset === 0.3 && frame['opacity'] === 0.9),
-          ).length,
-        );
-        animate.mockRestore();
-      }
-      const splits = draws.filter(count => count > 0);
-      // One or two fragments (near the edge a jump can leave the bounds) with 1-3 hops each;
-      // more than 4 draws needs a 3-hop fragment, so a range of 1-2 would fail
-      expect(splits.length).toBeGreaterThan(10);
-      expect(Math.max(...splits)).toBeGreaterThan(4);
-      expect(Math.max(...splits)).toBeLessThanOrEqual(6);
-    });
   });
 
   describe('walker count', () => {

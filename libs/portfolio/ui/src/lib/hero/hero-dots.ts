@@ -4,7 +4,8 @@
  * - `createRandom()`: seeded random, so the prerendered HTML and the client render the same dots.
  * - `createTwinkleDots()`, `randomPointInMask()`: places and timing of the bright dots.
  * - `nextCell()`, `randomGait()`, `fragmentJumps()`: the walk rules of `AtomField`.
- * - `firstHit()`, `coversAt()`: where a walker runs into the visible line of another one.
+ * - `firstHit()`, `seekHit()`, `coversAt()`, `sparkWindow()`: where a walker runs into the visible line of
+ *   another walker or into a bright dot.
  * - `walkersForArea()`: how many walkers the visible area holds.
  *
  * Positions are in grid cells; `AtomField` turns them into pixels with `--hero-dot-gap`.
@@ -45,11 +46,22 @@ export type Line = {
   durationMs: number;
 };
 
+// A twinkling dot on the grid and the time in which it shines
+export type Spark = {
+  cell: Cell;
+  fromMs: number;
+  toMs: number;
+};
+
 export const DEFAULT_GAIT: Gait = { straightChance: 0.4, minJump: 2, maxJump: 3 };
 
 const JUMP_ATTEMPTS = 40;
 // Share of a line's duration cut off at both ends of its visible window, for the eased motion
 const HIT_MARGIN = 0.1;
+// The longest jump of a gait, so a walker that seeks a hit does not jump further than usual
+const HIT_REACH = 4;
+// A twinkling dot counts as bright in the middle of its cycle, where its opacity is above 0.7
+const BRIGHT_FROM = 0.3;
 // Measured in a simulation: about one collision every 8-9 s on a phone, a laptop and a wide screen
 const WALKERS_PER_ROOT_CELL = 0.3;
 // Only along the rows and columns of the grid, never diagonal
@@ -223,8 +235,35 @@ export function coversAt(line: Line, cell: Cell, timeMs: number): boolean {
 }
 
 /*
- * The first cell of a planned hop where the head meets a visible line: a crossing, or a head-on
- * meeting on the same row or column. The start cell does not count, because the walker leaves it.
+ * The bright part of the current cycle of a twinkling dot. The dot moves to a new cell when the
+ * cycle ends, so the window never reaches into the next cycle.
+ */
+export function sparkWindow(
+  progress: number,
+  durationMs: number,
+  nowMs: number,
+): Pick<Spark, 'fromMs' | 'toMs'> {
+  const cycleStart = nowMs - progress * durationMs;
+  return {
+    fromMs: cycleStart + BRIGHT_FROM * durationMs,
+    toMs: cycleStart + (1 - BRIGHT_FROM) * durationMs,
+  };
+}
+
+function shinesAt(spark: Spark, cell: Cell, timeMs: number): boolean {
+  return (
+    spark.cell.x === cell.x &&
+    spark.cell.y === cell.y &&
+    timeMs >= spark.fromMs &&
+    timeMs <= spark.toMs
+  );
+}
+
+/*
+ * The first cell of a planned hop where the head meets a visible line or a bright dot. A line is
+ * met at a crossing or head-on on the same row or column. The hop is cut at the hit and keeps its
+ * duration, so the head arrives there at the end of the hop. The start cell does not count,
+ * because the walker leaves it.
  */
 export function firstHit(
   from: Cell,
@@ -232,12 +271,41 @@ export function firstHit(
   startMs: number,
   durationMs: number,
   lines: readonly Line[],
+  sparks: readonly Spark[] = [],
 ): Cell | undefined {
-  const path = cellsOnPath(from, to);
-  for (let index = 1; index < path.length; index++) {
-    const arrival = startMs + (index / (path.length - 1)) * durationMs;
-    if (lines.some(line => coversAt(line, path[index], arrival))) {
-      return path[index];
+  const arrival = startMs + durationMs;
+  return cellsOnPath(from, to)
+    .slice(1)
+    .find(
+      cell =>
+        lines.some(line => coversAt(line, cell, arrival)) ||
+        sparks.some(spark => shinesAt(spark, cell, arrival)),
+    );
+}
+
+/*
+ * A hit within reach in any direction except back, for a walker that turns toward a collision.
+ * The directions are tried from a random one, so no direction is preferred.
+ */
+export function seekHit(
+  from: Cell,
+  lastJump: Cell | undefined,
+  bounds: Bounds,
+  random: () => number,
+  timing: { startMs: number; durationMs: number },
+  targets: { lines: readonly Line[]; sparks: readonly Spark[] },
+): Cell | undefined {
+  const first = Math.floor(random() * DIRECTIONS.length);
+  for (let offset = 0; offset < DIRECTIONS.length; offset++) {
+    const direction = DIRECTIONS[(first + offset) % DIRECTIONS.length];
+    if (isReverse(direction, lastJump)) {
+      continue;
+    }
+    const far = { x: from.x + direction.x * HIT_REACH, y: from.y + direction.y * HIT_REACH };
+    const { startMs, durationMs } = timing;
+    const hit = firstHit(from, far, startMs, durationMs, targets.lines, targets.sparks);
+    if (hit && isInside(hit, bounds)) {
+      return hit;
     }
   }
   return undefined;
