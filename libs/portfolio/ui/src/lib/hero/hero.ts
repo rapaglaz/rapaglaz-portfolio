@@ -19,11 +19,11 @@ import { createRandom, createTwinkleDots, randomPointInMask } from './hero-dots'
 
 const TWINKLE_DOT_COUNT = 36;
 const DOTS_SEED = 2290;
-// Enough for 4 walkers and one split at a time, with a margin
-const ATOM_POOL_SIZE = 16;
+// A walker holds up to 2 trails and 2 dots, so 7 walkers leave room for one split at a time
+const ATOM_POOL_SIZE = 24;
 // The walkers start one by one 1.5-2 s after the grid has faded in, so the grid appears calm first
 const ATOM_START_DELAY_MS = 1500;
-const ATOM_START_STAGGER_MS = 170;
+const ATOM_START_STAGGER_MS = 85;
 
 const TWINKLE_DOTS = createTwinkleDots(TWINKLE_DOT_COUNT, createRandom(DOTS_SEED));
 

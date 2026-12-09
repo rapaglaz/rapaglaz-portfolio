@@ -19,8 +19,16 @@ export type Bounds = {
   ry: number;
 };
 
+// How a walker moves: the chance to keep its direction and its jump lengths in cells
+export type Gait = {
+  straightChance: number;
+  minJump: number;
+  maxJump: number;
+};
+
+export const DEFAULT_GAIT: Gait = { straightChance: 0.4, minJump: 2, maxJump: 3 };
+
 const JUMP_ATTEMPTS = 40;
-const STRAIGHT_CHANCE = 0.4;
 // Only along the rows and columns of the grid, never diagonal
 const DIRECTIONS: readonly Cell[] = [
   { x: 1, y: 0 },
@@ -92,8 +100,21 @@ function stepTowardCenter(cell: Cell, bounds: Bounds): Cell {
     : { x: cell.x, y: cell.y + 2 * Math.sign(dy) };
 }
 
-function jumpLength(random: () => number): number {
-  return 2 + Math.floor(random() * 2);
+function jumpLength(random: () => number, gait: Gait = DEFAULT_GAIT): number {
+  return gait.minJump + Math.floor(random() * (gait.maxJump - gait.minJump + 1));
+}
+
+/*
+ * Every walker gets its own temperament: some go mostly straight with long jumps, others turn
+ * often with short ones. The jumps stay between 1 and 4 cells, so the lines still run over dots.
+ */
+export function randomGait(random: () => number): Gait {
+  const minJump = 1 + Math.floor(random() * 2);
+  return {
+    straightChance: 0.15 + random() * 0.5,
+    minJump,
+    maxJump: minJump + 1 + Math.floor(random() * 2),
+  };
 }
 
 function isReverse(direction: Cell, lastJump: Cell | undefined): boolean {
@@ -101,24 +122,26 @@ function isReverse(direction: Cell, lastJump: Cell | undefined): boolean {
 }
 
 /*
- * Next cell of a walk: a horizontal or vertical jump of 2-3 cells inside the bounds, so the line
- * runs over the grid dots. The walk goes straight or turns by 90 degrees and turns back only
- * when nothing else fits; a walker outside the bounds (after a resize) goes back to the center.
+ * Next cell of a walk: a horizontal or vertical jump inside the bounds, as long as the gait allows,
+ * so the line runs over the grid dots. The walk goes straight or turns by 90 degrees and turns back
+ * only when nothing else fits; a walker outside the bounds (after a resize) goes back to the center.
  */
 export function nextCell(
   cell: Cell,
   lastJump: Cell | undefined,
   bounds: Bounds,
   random: () => number,
+  gait: Gait = DEFAULT_GAIT,
 ): Cell {
   let fallback: Cell | undefined;
   for (let attempt = 0; attempt < JUMP_ATTEMPTS; attempt++) {
     // Going straight on is a bit more likely than every single turn, so the path flows
-    const keepsDirection = attempt === 0 && lastJump !== undefined && random() < STRAIGHT_CHANCE;
+    const keepsDirection =
+      attempt === 0 && lastJump !== undefined && random() < gait.straightChance;
     const direction = keepsDirection
       ? { x: Math.sign(lastJump.x), y: Math.sign(lastJump.y) }
       : DIRECTIONS[Math.floor(random() * DIRECTIONS.length)];
-    const length = jumpLength(random);
+    const length = jumpLength(random, gait);
     const target = { x: cell.x + direction.x * length, y: cell.y + direction.y * length };
     if (isInside(target, bounds)) {
       if (!isReverse(direction, lastJump)) {

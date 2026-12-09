@@ -147,8 +147,8 @@ describe('Hero', () => {
     it('renders a fixed pool of trails and dots for the walkers', () => {
       const element = renderWithMotion(false);
 
-      expect(element.querySelectorAll('.hero-dots .hero-trail')).toHaveLength(16);
-      expect(element.querySelectorAll('.hero-dots .hero-atom-dot')).toHaveLength(16);
+      expect(element.querySelectorAll('.hero-dots .hero-trail')).toHaveLength(24);
+      expect(element.querySelectorAll('.hero-dots .hero-atom-dot')).toHaveLength(24);
     });
 
     it('starts the walkers 1.5-2 s after the grid has faded in', async () => {
