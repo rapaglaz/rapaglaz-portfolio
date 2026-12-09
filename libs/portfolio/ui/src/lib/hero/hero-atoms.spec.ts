@@ -1,133 +1,42 @@
+import {
+  installFakeAnimations,
+  type FakeAnimation,
+  type FakeAnimations,
+} from '@rapaglaz/shared/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AtomField } from './hero-atoms';
+import { createContainer, STEADY } from './hero-atoms.fixture';
 import { createRandom } from './hero-dots';
 
-type FakeAnimation = {
-  playState: AnimationPlayState;
-  keyframes: Keyframe[];
-  finished: Promise<void>;
-  finish: () => void;
-  cancel: () => void;
-  pause: () => void;
-  play: () => void;
-};
-
-const POOL_SIZE = 24;
-// Fixed walkers that do not die during a test, so the counts below do not depend on the defaults
-const STEADY = { walkers: 4, lifespanHops: [1000, 1000] } as const;
-
-/*
- * jsdom has no Web Animations API. This fake finishes animations only when the test says so and,
- * like fill: forwards, keeps a finished animation on its element until it is cancelled.
- */
-const active = new Map<Element, FakeAnimation[]>();
-let pending: FakeAnimation[] = [];
-let replayedFinished = 0;
-
-function fakeAnimate(this: Element, keyframes: Keyframe[]): FakeAnimation {
-  let resolve: () => void = () => undefined;
-  let reject: (reason: unknown) => void = () => undefined;
-  const finished = new Promise<void>((onResolve, onReject) => {
-    resolve = onResolve;
-    reject = onReject;
-  });
-  finished.catch(() => undefined);
-  const animation: FakeAnimation = {
-    playState: 'running',
-    keyframes,
-    finished,
-    finish: () => {
-      if (animation.playState === 'running') {
-        animation.playState = 'finished';
-        resolve();
-      }
-    },
-    cancel: () => {
-      if (animation.playState === 'idle') {
-        return;
-      }
-      if (animation.playState !== 'finished') {
-        reject(new DOMException('Aborted', 'AbortError'));
-      }
-      animation.playState = 'idle';
-      active.set(
-        this,
-        (active.get(this) ?? []).filter(item => item !== animation),
-      );
-    },
-    pause: () => {
-      animation.playState = 'paused';
-    },
-    // The real play() rewinds a finished animation and plays it again, so the field must not call it
-    play: () => {
-      if (animation.playState === 'finished') {
-        replayedFinished++;
-      }
-      animation.playState = 'running';
-    },
-  };
-  active.set(this, [...(active.get(this) ?? []), animation]);
-  pending.push(animation);
-  return animation;
-}
-
-function fakeGetAnimations(this: Element): FakeAnimation[] {
-  return [...(active.get(this) ?? [])];
-}
+let animations: FakeAnimations;
 
 // Finishes every running animation and lets the walkers start their next animations
-async function flush(): Promise<void> {
-  const batch = pending.filter(animation => animation.playState === 'running');
-  pending = pending.filter(animation => !batch.includes(animation));
-  for (const animation of batch) {
-    animation.finish();
-  }
-  await new Promise(resolve => setTimeout(resolve, 0));
-}
+const flush = (): Promise<void> => animations.flush();
 
 function allAnimations(container: HTMLElement): FakeAnimation[] {
   return [...container.querySelectorAll('.hero-trail, .hero-atom-dot')].flatMap(element =>
-    fakeGetAnimations.call(element),
+    animations.of(element),
   );
-}
-
-function createContainer(): HTMLElement {
-  const container = document.createElement('div');
-  const trails = document.createElement('div');
-  for (let index = 0; index < POOL_SIZE; index++) {
-    const trail = document.createElement('span');
-    trail.classList.add('hero-trail');
-    trails.append(trail);
-    const dot = document.createElement('span');
-    dot.classList.add('hero-atom-dot');
-    container.append(dot);
-  }
-  container.append(trails);
-  Object.defineProperty(container, 'clientWidth', { value: 1440 });
-  Object.defineProperty(container, 'clientHeight', { value: 796 });
-  return container;
 }
 
 function countAnimated(container: HTMLElement, selector: string): number {
   return [...container.querySelectorAll(selector)].filter(element =>
-    fakeGetAnimations.call(element).some(animation => animation.playState !== 'finished'),
+    animations.of(element).some(animation => animation.playState !== 'finished'),
   ).length;
 }
 
-describe('AtomField', () => {
-  const prototype = Element.prototype as unknown as Record<string, unknown>;
+function useFakeTimersPerTest(): void {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+}
 
+describe('AtomField', () => {
   beforeEach(() => {
-    prototype['animate'] = fakeAnimate;
-    prototype['getAnimations'] = fakeGetAnimations;
+    animations = installFakeAnimations();
   });
 
   afterEach(() => {
-    delete prototype['animate'];
-    delete prototype['getAnimations'];
-    active.clear();
-    pending = [];
-    replayedFinished = 0;
+    animations.restore();
   });
 
   it('starts every walker on its own lit dot and draws its first segment', () => {
@@ -149,15 +58,15 @@ describe('AtomField', () => {
     const container = createContainer();
     const field = new AtomField(container, createRandom(10), {
       ...STEADY,
-      walkers: 1,
+      maxWalkers: 1,
       splitChance: 0,
     });
 
     field.start();
     const trail = [...container.querySelectorAll<HTMLElement>('.hero-trail')].find(
-      element => fakeGetAnimations.call(element).length > 0,
+      element => animations.of(element).length > 0,
     );
-    const [draw] = trail ? fakeGetAnimations.call(trail) : [];
+    const [draw] = trail ? animations.of(trail) : [];
     const axis = Number.parseFloat(trail?.style.width ?? '') > 1 ? 'X' : 'Y';
 
     expect(trail?.style.translate).toMatch(/^-?[\d.]+px -?[\d.]+px$/);
@@ -170,7 +79,7 @@ describe('AtomField', () => {
     expect(draw.keyframes.flatMap(Object.keys)).not.toContain('strokeDashoffset');
 
     await flush();
-    const retract = trail ? fakeGetAnimations.call(trail).find(item => item !== draw) : undefined;
+    const retract = trail ? animations.of(trail).find(item => item !== draw) : undefined;
     expect(retract?.keyframes.at(-1)?.['transform']).toMatch(
       new RegExp(`^translate${axis}\\(-?\\d+px\\) scale${axis}\\(0\\)$`),
     );
@@ -241,7 +150,7 @@ describe('AtomField', () => {
     field.start();
     // The dots are lit while the walkers still draw their first segments
     const lights = [...container.querySelectorAll('.hero-atom-dot')].flatMap(dot =>
-      fakeGetAnimations.call(dot),
+      animations.of(dot),
     );
     for (const light of lights) {
       light.finish();
@@ -251,7 +160,7 @@ describe('AtomField', () => {
 
     expect(lights).toHaveLength(4);
     expect(lights.every(light => light.playState === 'finished')).toBe(true);
-    expect(replayedFinished).toBe(0);
+    expect(animations.replayedFinished()).toBe(0);
     field.stop();
   });
 
@@ -263,7 +172,7 @@ describe('AtomField', () => {
     });
 
     field.start();
-    const firstDraws = [...pending];
+    const firstDraws = animations.pending();
     for (const animation of firstDraws) {
       animation.finish();
     }
@@ -299,7 +208,7 @@ describe('AtomField', () => {
     container.querySelectorAll('.hero-trail').forEach(trail => trail.remove());
     const field = new AtomField(container, createRandom(9), {
       ...STEADY,
-      walkers: 1,
+      maxWalkers: 1,
       splitChance: 0,
     });
     vi.useFakeTimers();
@@ -325,39 +234,33 @@ describe('AtomField', () => {
     }
   });
 
-  it('splits atoms without a chain reaction, even when every hit splits', async () => {
-    const container = createContainer();
-    const field = new AtomField(container, createRandom(14), {
-      lifespanHops: [1000, 1000],
-      splitChance: 1,
-      splitCooldownMs: 0,
-      now: (): number => 0,
+  describe('walker count', () => {
+    useFakeTimersPerTest();
+
+    it('runs fewer walkers on a small area and adapts after a resize', async () => {
+      const container = createContainer(390, 740);
+      const field = new AtomField(container, createRandom(17), {
+        splitChance: 0,
+        lifespanHops: [1, 1],
+        respawnDelayMs: [100, 100],
+      });
+
+      field.start();
+      expect(field.walkerCount).toBe(5);
+
+      Object.assign(container, { clientWidth: 1440 });
+      // flush() waits on a timer, so the clock has to move with it
+      await Promise.all([flush(), vi.advanceTimersByTimeAsync(100)]);
+      expect(field.walkerCount).toBe(9);
+      field.stop();
     });
-    let maxWalkers = 0;
-
-    field.start();
-    for (let step = 0; step < 40; step++) {
-      await flush();
-      maxWalkers = Math.max(maxWalkers, field.walkerCount);
-    }
-
-    // 7 walkers plus at most 2 fragments of one split
-    expect(maxWalkers).toBeGreaterThan(7);
-    expect(maxWalkers).toBeLessThanOrEqual(9);
-    field.stop();
   });
 
   describe('lifespan', () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
+    useFakeTimersPerTest();
 
     const finishRunning = async (): Promise<void> => {
-      for (const animation of pending.filter(item => item.playState === 'running')) {
+      for (const animation of animations.pending().filter(item => item.playState === 'running')) {
         animation.finish();
       }
       await vi.advanceTimersByTimeAsync(0);
@@ -366,7 +269,7 @@ describe('AtomField', () => {
     it('fades a walker out after its hops and starts the next one after a pause', async () => {
       const container = createContainer();
       const field = new AtomField(container, createRandom(15), {
-        walkers: 1,
+        maxWalkers: 1,
         splitChance: 0,
         lifespanHops: [2, 2],
         respawnDelayMs: [1000, 1000],
@@ -388,7 +291,7 @@ describe('AtomField', () => {
     it('starts no next walker when stopped during the pause', async () => {
       const container = createContainer();
       const field = new AtomField(container, createRandom(16), {
-        walkers: 1,
+        maxWalkers: 1,
         splitChance: 0,
         lifespanHops: [1, 1],
         respawnDelayMs: [1000, 1000],
@@ -408,13 +311,7 @@ describe('AtomField', () => {
   describe('delayed start', () => {
     const delayed = { ...STEADY, splitChance: 0, startDelayMs: 1500, startStaggerMs: 170 };
 
-    beforeEach(() => {
-      vi.useFakeTimers();
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
+    useFakeTimersPerTest();
 
     it('starts the walkers one by one after the given promise and the start delay', async () => {
       const container = createContainer();

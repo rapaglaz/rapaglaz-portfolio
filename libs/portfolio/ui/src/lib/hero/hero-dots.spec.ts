@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cellsOnPath,
+  coversAt,
   createRandom,
+  firstHit,
   fragmentJumps,
   isInside,
   nextCell,
   randomCellInside,
   randomGait,
+  seekHit,
+  sparkWindow,
+  walkersForArea,
   type Bounds,
   type Cell,
+  type Line,
 } from './hero-dots';
 
 const BOUNDS: Bounds = { cx: 32, cy: 15, rx: 26, ry: 10 };
@@ -143,5 +150,101 @@ describe('hero dots', () => {
       }
       expect(fragmentJumps(random, incoming).some(jump => jump.y > 0)).toBe(false);
     }
+  });
+
+  describe('collisions', () => {
+    // A horizontal line through (10..14, 5): the head runs 0-1000 ms, the tail 1000-2000 ms
+    const line: Line = { from: { x: 10, y: 5 }, to: { x: 14, y: 5 }, startMs: 0, durationMs: 1000 };
+
+    it('lists the cells of a hop in walking order, both ends included', () => {
+      expect(cellsOnPath({ x: 3, y: 2 }, { x: 3, y: -1 })).toEqual([
+        { x: 3, y: 2 },
+        { x: 3, y: 1 },
+        { x: 3, y: 0 },
+        { x: 3, y: -1 },
+      ]);
+    });
+
+    it('sees a cell of a line from the pass of the head until the pass of the tail', () => {
+      const middle = { x: 12, y: 5 };
+
+      expect(coversAt(line, middle, 500)).toBe(false);
+      expect(coversAt(line, middle, 700)).toBe(true);
+      expect(coversAt(line, middle, 1300)).toBe(true);
+      expect(coversAt(line, middle, 1500)).toBe(false);
+      expect(coversAt(line, { x: 12, y: 6 }, 1000)).toBe(false);
+      expect(coversAt(line, { x: 15, y: 5 }, 1000)).toBe(false);
+    });
+
+    it('stops a crossing hop on the line while the line is visible', () => {
+      const down = [
+        { x: 12, y: 3 },
+        { x: 12, y: 7 },
+      ] as const;
+
+      // The hop is cut at (12, 5), so the head arrives there at its end, at 1300 ms
+      expect(firstHit(...down, 300, 1000, [line])).toEqual({ x: 12, y: 5 });
+      // At 3500 ms the tail has left the line
+      expect(firstHit(...down, 2500, 1000, [line])).toBeUndefined();
+      expect(firstHit(...down, 300, 1000, [])).toBeUndefined();
+    });
+
+    it('stops a head-on hop on the first visible cell, never on its own start', () => {
+      // Walks back along the row from (16, 5); at the end of the hop, 1400 ms, (14, 5) is visible
+      expect(firstHit({ x: 16, y: 5 }, { x: 12, y: 5 }, 1000, 400, [line])).toEqual({
+        x: 14,
+        y: 5,
+      });
+      expect(firstHit({ x: 12, y: 5 }, { x: 12, y: 8 }, 1300, 1000, [line])).toBeUndefined();
+    });
+
+    it('finds the bright middle of the current cycle of a twinkling dot', () => {
+      // 4 s cycle, a quarter done at 10 s: the cycle runs 9-13 s, bright 10.2-11.8 s
+      expect(sparkWindow(0.25, 4000, 10_000)).toEqual({ fromMs: 10_200, toMs: 11_800 });
+    });
+
+    it('stops a hop on a dot that shines when the head arrives', () => {
+      const spark = { cell: { x: 4, y: 2 }, fromMs: 900, toMs: 1500 };
+      const right = [
+        { x: 2, y: 2 },
+        { x: 6, y: 2 },
+      ] as const;
+
+      // The head arrives at the end of the hop: at 1500 ms the dot shines, at 500 ms not yet
+      expect(firstHit(...right, 500, 1000, [], [spark])).toEqual({ x: 4, y: 2 });
+      expect(firstHit(...right, -500, 1000, [], [spark])).toBeUndefined();
+      expect(firstHit({ x: 4, y: 2 }, { x: 4, y: 5 }, 500, 1000, [], [spark])).toBeUndefined();
+    });
+
+    it('turns toward a hit within reach, but never back and never out of bounds', () => {
+      const timing = { startMs: 300, durationMs: 1000 };
+      const targets = { lines: [line], sparks: [] };
+      const bounds: Bounds = { cx: 12, cy: 5, rx: 10, ry: 10 };
+
+      // (12, 3) reaches the line 2 cells down
+      expect(seekHit({ x: 12, y: 3 }, undefined, bounds, () => 0, timing, targets)).toEqual({
+        x: 12,
+        y: 5,
+      });
+      // Coming down from above, the way back up is never taken; down is still free
+      expect(seekHit({ x: 12, y: 3 }, { x: 0, y: 2 }, bounds, () => 0.9, timing, targets)).toEqual({
+        x: 12,
+        y: 5,
+      });
+      expect(seekHit({ x: 12, y: 3 }, { x: 0, y: -2 }, bounds, () => 0, timing, targets)).toBe(
+        undefined,
+      );
+      const narrow: Bounds = { cx: 12, cy: 2, rx: 3, ry: 1.5 };
+      expect(seekHit({ x: 12, y: 3 }, undefined, narrow, () => 0, timing, targets)).toBe(undefined);
+    });
+
+    it('scales the walker count with the square root of the area, within the limits', () => {
+      expect(walkersForArea(943, 4, 9)).toBe(9);
+      expect(walkersForArea(654, 4, 9)).toBe(8);
+      expect(walkersForArea(238, 4, 9)).toBe(5);
+      expect(walkersForArea(0, 4, 9)).toBe(4);
+      expect(walkersForArea(10_000, 4, 9)).toBe(9);
+      expect(walkersForArea(943, 4, 1)).toBe(1);
+    });
   });
 });

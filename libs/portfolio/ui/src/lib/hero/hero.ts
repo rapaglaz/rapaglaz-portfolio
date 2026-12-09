@@ -21,8 +21,8 @@ const TWINKLE_DOT_COUNT = 36;
 // The bright dots start at random within 4 s after the grid fade-in
 const TWINKLE_START_SPREAD_S = 4;
 const DOTS_SEED = 2290;
-// A walker holds up to 2 trails and 2 dots, so 7 walkers leave room for one split at a time
-const ATOM_POOL_SIZE = 24;
+// 9 walkers hold up to 2 trails and 2 dots each; every running split needs 6 more trails
+const ATOM_POOL_SIZE = 40;
 // The walkers start one by one 3-3.5 s after the grid has faded in, when the first bright dots shine
 const ATOM_START_DELAY_MS = 3000;
 const ATOM_START_STAGGER_MS = 85;
