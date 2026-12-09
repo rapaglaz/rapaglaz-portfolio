@@ -3,6 +3,29 @@
   data-testid="section-hero"
   class="hero-section flex items-center justify-center md:py-0">
   <div
+    #dots
+    class="hero-dots"
+    data-testid="hero-dots"
+    aria-hidden="true"
+    (animationiteration)="moveTwinkleDot($event)">
+    @for (dot of twinkleDots; track $index) {
+      <span
+        class="hero-dot"
+        [style.--dot-x]="dot.x"
+        [style.--dot-y]="dot.y"
+        [style.--dot-delay]="dot.delay"
+        [style.--dot-duration]="dot.duration"></span>
+    }
+    <svg class="hero-trails">
+      @for (item of atomPool; track item) {
+        <line class="hero-trail" />
+      }
+    </svg>
+    @for (item of atomPool; track item) {
+      <span class="hero-atom-dot"></span>
+    }
+  </div>
+  <div
     class="hero-content mx-auto w-full max-w-5xl self-center px-6 py-6 text-center md:px-4 md:py-12">
     <div class="hero-avatar-wrapper flex flex-col items-center self-center">
       <div class="hero-avatar avatar">
