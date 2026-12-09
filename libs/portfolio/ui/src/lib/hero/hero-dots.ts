@@ -4,9 +4,13 @@
  * - `createRandom()`: seeded random, so the prerendered HTML and the client render the same dots.
  * - `createTwinkleDots()`, `randomPointInMask()`: places and timing of the bright dots.
  * - `nextCell()`, `randomGait()`, `fragmentJumps()`: the walk rules of `AtomField`.
- * - `firstHit()`, `seekHit()`, `coversAt()`, `sparkWindow()`: where a walker runs into the visible line of
- *   another walker or into a bright dot.
- * - `walkersForArea()`: how many walkers the visible area holds.
+ * - `firstHit()`, `seekHit()`, `coversAt()`, `sparkWindow()`: where a walker runs into the
+ *   visible line of another walker or into a bright dot. Progress is taken as linear in time;
+ *   `HIT_MARGIN` cuts the ends of a line's visible window for the eased motion, and a dot is
+ *   bright in the middle of its cycle (`BRIGHT_FROM`), where its opacity is above 0.7.
+ * - `walkersForArea()`: how many walkers the visible area holds. Collisions need pairs, so their
+ *   rate grows with the square of the count and falls with the area; a count that grows with the
+ *   square root of the area keeps a similar rhythm on a phone and on a wide screen.
  *
  * Positions are in grid cells; `AtomField` turns them into pixels with `--hero-dot-gap`.
  */
@@ -38,7 +42,7 @@ export type Gait = {
   maxJump: number;
 };
 
-// A drawn trail: the head runs from `from` to `to` in `durationMs`, then the tail follows in the same time
+// A drawn trail: the head runs to `to` in `durationMs`, then the tail follows in the same time
 export type Line = {
   from: Cell;
   to: Cell;
@@ -56,13 +60,9 @@ export type Spark = {
 export const DEFAULT_GAIT: Gait = { straightChance: 0.4, minJump: 2, maxJump: 3 };
 
 const JUMP_ATTEMPTS = 40;
-// Share of a line's duration cut off at both ends of its visible window, for the eased motion
 const HIT_MARGIN = 0.1;
-// The longest jump of a gait, so a walker that seeks a hit does not jump further than usual
 const HIT_REACH = 4;
-// A twinkling dot counts as bright in the middle of its cycle, where its opacity is above 0.7
 const BRIGHT_FROM = 0.3;
-// Measured in a simulation: about one collision every 8-9 s on a phone, a laptop and a wide screen
 const WALKERS_PER_ROOT_CELL = 0.3;
 // Only along the rows and columns of the grid, never diagonal
 const DIRECTIONS: readonly Cell[] = [
@@ -285,7 +285,8 @@ export function firstHit(
 
 /*
  * A hit within reach in any direction except back, for a walker that turns toward a collision.
- * The directions are tried from a random one, so no direction is preferred.
+ * The reach is the longest jump of a gait, so the walker does not jump further than usual. The
+ * directions are tried from a random one, so no direction is preferred.
  */
 export function seekHit(
   from: Cell,
@@ -311,11 +312,6 @@ export function seekHit(
   return undefined;
 }
 
-/*
- * Collisions need pairs of walkers: their rate grows with the square of the count and falls with
- * the area. A count that grows with the square root of the area keeps the same rhythm of splits on
- * a phone and on a wide screen.
- */
 export function walkersForArea(areaCells: number, min: number, max: number): number {
   const count = Math.round(WALKERS_PER_ROOT_CELL * Math.sqrt(Math.max(areaCells, 0)));
   return Math.min(max, Math.max(min, count));

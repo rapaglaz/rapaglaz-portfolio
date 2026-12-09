@@ -21,9 +21,7 @@ import { trailSegment, type TrailSegment } from './hero-trail-segment';
 export type Range = readonly [min: number, max: number];
 
 export type AtomFieldOptions = {
-  // The field runs between MIN_WALKERS and this many walkers, by the size of the visible area
   maxWalkers: number;
-  // Chance that a hit on the line of another walker or on a bright dot splits the atom
   splitChance: number;
   splitCooldownMs: number;
   startDelayMs: number;
@@ -42,7 +40,6 @@ type Walker = {
   generation: 0 | 1;
   hopsLeft: number;
   duration: number;
-  // Each hop takes this share of the previous one; fragments rush out of a split and fade
   speedUp: number;
   peak: number;
   gait: Gait;
@@ -62,15 +59,12 @@ const DEFAULT_OPTIONS: AtomFieldOptions = {
 
 const DEFAULT_GAP_PX = 22;
 const MIN_WALKERS = 4;
-// Chance that a walker turns toward a hit within reach, so collisions do not depend on luck alone
 const SEEK_CHANCE = 0.3;
-// The tail of the line before the current one can still be visible, so a walker keeps two
 const LINES_PER_WALKER = 2;
 const EASING = 'cubic-bezier(0.37, 0, 0.63, 1)';
 const FRAGMENT_HOPS: Range = [1, 3];
 const FRAGMENT_DURATION_MS: Range = [1000, 1300];
 const FRAGMENT_SPEED_UP = 0.65;
-// Fragments leave one after another, so the split does not look like one rigid shape
 const FRAGMENT_START_SPREAD_MS = 250;
 const SPLIT_FLASH_SCALE = 3.4;
 
@@ -95,16 +89,23 @@ function aborted(): DOMException {
  *
  * - `start()` opens `maxWalkers` slots. A slot (`live()`) runs a walker for a random number of
  *   hops, then starts the next one on a new cell after a random pause. A slot above the count
- *   for the current area (`walkersForArea()`) waits instead, so a resize changes the count.
- * - `hop()` draws a trail to the next dot; its tail follows while the next trail is drawn.
- * - `split()` breaks the atom where a walker runs into the visible line of another one or into
- *   a bright twinkling dot (`firstHit()`), and sometimes a walker turns toward such a hit
- *   (`seekHit()`). The walkers of the collision end there; up to 3 new snakes of 1-3 hops rush
- *   off in the other directions, faster with every hop. Fragments never split, so there is no
- *   chain reaction; splits may overlap, as long as the pools have room.
+ *   for the current area (`walkersForArea()`, 4 at least) waits instead, so a resize changes
+ *   the count.
+ * - `hop()` draws a trail to the next dot; its tail follows while the next trail is drawn. A
+ *   walker keeps its last two lines, because the tail of the older one can still be visible.
+ * - `findHit()` looks for a collision before each hop: the visible line of another walker or a
+ *   bright twinkling dot on the way (`firstHit()`). In some hops (`SEEK_CHANCE`) the walker also
+ *   turns toward a hit within reach (`seekHit()`), so collisions do not depend on luck alone.
+ *   The hop is cut at the hit.
+ * - `split()` ends the walker at the hit, and the walker it hit after its current hop. Up to 3
+ *   fragments leave one after another in the other directions: brighter trails, no lit dots,
+ *   1-3 hops, each hop faster (`speedUp`). The split dot fades only after its flash, because
+ *   `dim()` would cancel the flash. Fragments never split, so there is no chain reaction; splits
+ *   may overlap after the cooldown, as long as the trail pool has room.
  * - All elements come from fixed pools that the template renders, so the field never adds DOM.
  * - Only `transform` and `opacity` are animated, so the compositor runs the field. `pause()`
- *   holds every animation, and the walkers wait on `finished` until `resume()`.
+ *   holds every animation and the clock of the lines (`clock()`), and the walkers wait on
+ *   `finished` until `resume()`.
  */
 export class AtomField {
   private readonly options: AtomFieldOptions;
@@ -189,7 +190,6 @@ export class AtomField {
     return [...this.trailElements, ...this.dotElements].flatMap(element => element.getAnimations());
   }
 
-  // Time of the animations: it stands still while paused, like the lines on the screen
   private clock(): number {
     return (this.paused ? this.pausedAt : this.options.now()) - this.pausedTotalMs;
   }
@@ -346,7 +346,6 @@ export class AtomField {
     const trail = this.trails.acquire();
     if (trail) {
       this.remember(walker, target);
-      // CSS draws fragment trails brighter, so the new snakes of a split stand out
       trail.classList.toggle('hero-trail-fragment', walker.generation === 1);
       const segment = trailSegment(walker.cell, target, this.gapPx);
       trail.style.translate = `${segment.x}px ${segment.y}px`;
@@ -404,7 +403,6 @@ export class AtomField {
     retract.finished.then(() => this.trails.release(trail), ignoreCancel);
   }
 
-  // Fragments draw only their lines, so the snakes of a split light no dots
   private light(walker: Walker, cell: Cell): HTMLElement | null {
     const dot = walker.generation === 0 ? this.dots.acquire() : undefined;
     if (!dot) {
@@ -447,15 +445,12 @@ export class AtomField {
       return;
     }
     this.lastSplitAt = this.options.now();
-    // Both walkers of the collision end in the split: this one here, the one it hit after its hop
     walker.hopsLeft = 0;
     for (const [other, lines] of this.lines) {
       if (other !== walker && lines.some(line => coversAt(line, walker.cell, this.clock()))) {
         other.hopsLeft = 0;
       }
     }
-    // The split takes over the dot, so it fades only after the flash and not right at the end of
-    // the walk, where dim() would cancel the flash
     const dot = walker.dot;
     walker.dot = null;
     if (dot) {
@@ -481,7 +476,6 @@ export class AtomField {
         duration: this.between(FRAGMENT_DURATION_MS),
         speedUp: FRAGMENT_SPEED_UP,
         peak: 1,
-        // The first hop leaves the split along the grid; then every fragment walks its own way
         gait: randomGait(this.random),
         dot: null,
       });
