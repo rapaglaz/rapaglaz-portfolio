@@ -4,6 +4,8 @@
  * - `createRandom()`: seeded random, so the prerendered HTML and the client render the same dots.
  * - `createTwinkleDots()`, `randomPointInMask()`: places and timing of the bright dots.
  * - `nextCell()`, `randomGait()`, `fragmentJumps()`: the walk rules of `AtomField`.
+ * - `firstHit()`, `coversAt()`: where a walker runs into the visible line of another one.
+ * - `walkersForArea()`: how many walkers the visible area holds.
  *
  * Positions are in grid cells; `AtomField` turns them into pixels with `--hero-dot-gap`.
  */
@@ -35,9 +37,21 @@ export type Gait = {
   maxJump: number;
 };
 
+// A drawn trail: the head runs from `from` to `to` in `durationMs`, then the tail follows in the same time
+export type Line = {
+  from: Cell;
+  to: Cell;
+  startMs: number;
+  durationMs: number;
+};
+
 export const DEFAULT_GAIT: Gait = { straightChance: 0.4, minJump: 2, maxJump: 3 };
 
 const JUMP_ATTEMPTS = 40;
+// Share of a line's duration cut off at both ends of its visible window, for the eased motion
+const HIT_MARGIN = 0.1;
+// Measured in a simulation: about one collision every 8-9 s on a phone, a laptop and a wide screen
+const WALKERS_PER_ROOT_CELL = 0.3;
 // Only along the rows and columns of the grid, never diagonal
 const DIRECTIONS: readonly Cell[] = [
   { x: 1, y: 0 },
@@ -164,6 +178,79 @@ export function nextCell(
     }
   }
   return fallback ?? stepTowardCenter(cell, bounds);
+}
+
+// The cells a hop passes, both ends included; hops run only along rows and columns
+export function cellsOnPath(from: Cell, to: Cell): Cell[] {
+  const steps = Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
+  const dx = Math.sign(to.x - from.x);
+  const dy = Math.sign(to.y - from.y);
+  return Array.from({ length: steps + 1 }, (_, index) => ({
+    x: from.x + dx * index,
+    y: from.y + dy * index,
+  }));
+}
+
+function within(value: number, a: number, b: number): boolean {
+  return value >= Math.min(a, b) && value <= Math.max(a, b);
+}
+
+// Where the cell lies on the line, from 0 at the start to 1 at the end; undefined when off the line
+function shareOfLine(line: Line, cell: Cell): number | undefined {
+  const { from, to } = line;
+  const onRow = from.y === to.y && cell.y === from.y && within(cell.x, from.x, to.x);
+  const onColumn = from.x === to.x && cell.x === from.x && within(cell.y, from.y, to.y);
+  if (!onRow && !onColumn) {
+    return undefined;
+  }
+  const length = Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
+  return length === 0 ? 0 : (Math.abs(cell.x - from.x) + Math.abs(cell.y - from.y)) / length;
+}
+
+/*
+ * A cell of the line is visible from the moment the head passes it until the tail passes it, so
+ * for exactly one duration. The progress is taken as linear, and HIT_MARGIN cuts off both ends of
+ * the window, because the real easing is slower at the start and at the end of a hop.
+ */
+export function coversAt(line: Line, cell: Cell, timeMs: number): boolean {
+  const share = shareOfLine(line, cell);
+  if (share === undefined) {
+    return false;
+  }
+  const margin = HIT_MARGIN * line.durationMs;
+  const headPasses = line.startMs + share * line.durationMs;
+  return timeMs >= headPasses + margin && timeMs <= headPasses + line.durationMs - margin;
+}
+
+/*
+ * The first cell of a planned hop where the head meets a visible line: a crossing, or a head-on
+ * meeting on the same row or column. The start cell does not count, because the walker leaves it.
+ */
+export function firstHit(
+  from: Cell,
+  to: Cell,
+  startMs: number,
+  durationMs: number,
+  lines: readonly Line[],
+): Cell | undefined {
+  const path = cellsOnPath(from, to);
+  for (let index = 1; index < path.length; index++) {
+    const arrival = startMs + (index / (path.length - 1)) * durationMs;
+    if (lines.some(line => coversAt(line, path[index], arrival))) {
+      return path[index];
+    }
+  }
+  return undefined;
+}
+
+/*
+ * Collisions need pairs of walkers: their rate grows with the square of the count and falls with
+ * the area. A count that grows with the square root of the area keeps the same rhythm of splits on
+ * a phone and on a wide screen.
+ */
+export function walkersForArea(areaCells: number, min: number, max: number): number {
+  const count = Math.round(WALKERS_PER_ROOT_CELL * Math.sqrt(Math.max(areaCells, 0)));
+  return Math.min(max, Math.max(min, count));
 }
 
 /*

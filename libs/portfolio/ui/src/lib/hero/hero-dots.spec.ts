@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cellsOnPath,
+  coversAt,
   createRandom,
+  firstHit,
   fragmentJumps,
   isInside,
   nextCell,
   randomCellInside,
   randomGait,
+  walkersForArea,
   type Bounds,
   type Cell,
+  type Line,
 } from './hero-dots';
 
 const BOUNDS: Bounds = { cx: 32, cy: 15, rx: 26, ry: 10 };
@@ -143,5 +148,61 @@ describe('hero dots', () => {
       }
       expect(fragmentJumps(random, incoming).some(jump => jump.y > 0)).toBe(false);
     }
+  });
+
+  describe('collisions', () => {
+    // A horizontal line through (10..14, 5): the head runs 0-1000 ms, the tail 1000-2000 ms
+    const line: Line = { from: { x: 10, y: 5 }, to: { x: 14, y: 5 }, startMs: 0, durationMs: 1000 };
+
+    it('lists the cells of a hop in walking order, both ends included', () => {
+      expect(cellsOnPath({ x: 3, y: 2 }, { x: 3, y: -1 })).toEqual([
+        { x: 3, y: 2 },
+        { x: 3, y: 1 },
+        { x: 3, y: 0 },
+        { x: 3, y: -1 },
+      ]);
+    });
+
+    it('sees a cell of a line from the pass of the head until the pass of the tail', () => {
+      const middle = { x: 12, y: 5 };
+
+      expect(coversAt(line, middle, 500)).toBe(false);
+      expect(coversAt(line, middle, 700)).toBe(true);
+      expect(coversAt(line, middle, 1300)).toBe(true);
+      expect(coversAt(line, middle, 1500)).toBe(false);
+      expect(coversAt(line, { x: 12, y: 6 }, 1000)).toBe(false);
+      expect(coversAt(line, { x: 15, y: 5 }, 1000)).toBe(false);
+    });
+
+    it('stops a crossing hop on the line while the line is visible', () => {
+      const down = [
+        { x: 12, y: 3 },
+        { x: 12, y: 7 },
+      ] as const;
+
+      // The head reaches (12, 5) halfway, at 1000 ms
+      expect(firstHit(...down, 500, 1000, [line])).toEqual({ x: 12, y: 5 });
+      // At 3000 ms the tail has left the line
+      expect(firstHit(...down, 2500, 1000, [line])).toBeUndefined();
+      expect(firstHit(...down, 500, 1000, [])).toBeUndefined();
+    });
+
+    it('stops a head-on hop on the first visible cell, never on its own start', () => {
+      // Walks back along the row from (16, 5); the line is visible on all cells at 1300 ms
+      expect(firstHit({ x: 16, y: 5 }, { x: 12, y: 5 }, 1000, 400, [line])).toEqual({
+        x: 14,
+        y: 5,
+      });
+      expect(firstHit({ x: 12, y: 5 }, { x: 12, y: 8 }, 1300, 1000, [line])).toBeUndefined();
+    });
+
+    it('scales the walker count with the square root of the area, within the limits', () => {
+      expect(walkersForArea(943, 4, 9)).toBe(9);
+      expect(walkersForArea(654, 4, 9)).toBe(8);
+      expect(walkersForArea(238, 4, 9)).toBe(5);
+      expect(walkersForArea(0, 4, 9)).toBe(4);
+      expect(walkersForArea(10_000, 4, 9)).toBe(9);
+      expect(walkersForArea(943, 4, 1)).toBe(1);
+    });
   });
 });
