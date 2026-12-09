@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslocoTesting } from '@rapaglaz/shared/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hero } from './hero';
 
 describe('Hero', () => {
@@ -52,5 +52,99 @@ describe('Hero', () => {
     fixture.componentRef.setInput('openToWork', false);
     fixture.detectChanges();
     expect(element.querySelector('[data-testid="hero-badge-mobile"]')).toBeNull();
+  });
+
+  it('renders the twinkling dots hidden from assistive technology, inside the mask area and the same on every render', () => {
+    const readDots = (host: HTMLElement): Record<'x' | 'y' | 'delay' | 'duration', number>[] =>
+      Array.from(host.querySelectorAll<HTMLElement>('.hero-dot'), dot => ({
+        x: Number.parseFloat(dot.style.getPropertyValue('--dot-x')),
+        y: Number.parseFloat(dot.style.getPropertyValue('--dot-y')),
+        delay: Number.parseFloat(dot.style.getPropertyValue('--dot-delay')),
+        duration: Number.parseFloat(dot.style.getPropertyValue('--dot-duration')),
+      }));
+    const element = fixture.nativeElement as HTMLElement;
+    const dots = readDots(element);
+
+    const secondFixture = TestBed.createComponent(Hero);
+    secondFixture.detectChanges();
+
+    expect(element.querySelector('[data-testid="hero-dots"]')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    );
+    expect(dots).toHaveLength(36);
+    for (const dot of dots) {
+      expect(dot.x).toBeGreaterThanOrEqual(0);
+      expect(dot.x).toBeLessThanOrEqual(100);
+      expect(dot.y).toBeGreaterThanOrEqual(0);
+      expect(dot.y).toBeLessThanOrEqual(100);
+      expect(dot.delay).toBeLessThanOrEqual(0);
+      expect(dot.duration).toBeGreaterThanOrEqual(6);
+    }
+    expect(readDots(secondFixture.nativeElement as HTMLElement)).toEqual(dots);
+  });
+
+  it('moves a twinkling dot to a new random position after each animation cycle', () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const element = fixture.nativeElement as HTMLElement;
+    const dot = element.querySelector<HTMLElement>('.hero-dot');
+    const before = dot?.style.getPropertyValue('--dot-x');
+
+    dot?.dispatchEvent(new Event('animationiteration', { bubbles: true }));
+    random.mockRestore();
+
+    expect(before).not.toBe('50.0%');
+    expect(dot?.style.getPropertyValue('--dot-x')).toBe('50.0%');
+    expect(dot?.style.getPropertyValue('--dot-y')).toBe('42.0%');
+  });
+
+  describe('atom field', () => {
+    const prototype = Element.prototype as unknown as Record<string, unknown>;
+    const originalMatchMedia = window.matchMedia;
+    let animate: ReturnType<typeof vi.fn>;
+    let motionFixture: ComponentFixture<Hero> | undefined;
+
+    const renderWithMotion = (reduceMotion: boolean): HTMLElement => {
+      window.matchMedia = vi.fn().mockReturnValue({ matches: reduceMotion });
+      motionFixture = TestBed.createComponent(Hero);
+      motionFixture.detectChanges();
+      return motionFixture.nativeElement as HTMLElement;
+    };
+
+    beforeEach(() => {
+      animate = vi.fn((): Pick<Animation, 'finished' | 'cancel'> => ({
+        finished: new Promise<Animation>(() => undefined),
+        cancel: vi.fn(),
+      }));
+      prototype['animate'] = animate;
+      prototype['getAnimations'] = (): Animation[] => [];
+    });
+
+    afterEach(() => {
+      // Destroyed before the fakes go away, because destroy stops the walkers through them
+      motionFixture?.destroy();
+      motionFixture = undefined;
+      delete prototype['animate'];
+      delete prototype['getAnimations'];
+      window.matchMedia = originalMatchMedia;
+    });
+
+    it('renders a fixed pool of trails and dots for the walkers', () => {
+      const element = renderWithMotion(false);
+
+      expect(element.querySelectorAll('.hero-dots .hero-trail')).toHaveLength(16);
+      expect(element.querySelectorAll('.hero-dots .hero-atom-dot')).toHaveLength(16);
+    });
+
+    it('starts the walkers after the first render', () => {
+      renderWithMotion(false);
+
+      expect(animate).toHaveBeenCalled();
+    });
+
+    it('does not start the walkers when the user prefers reduced motion', () => {
+      renderWithMotion(true);
+
+      expect(animate).not.toHaveBeenCalled();
+    });
   });
 });
