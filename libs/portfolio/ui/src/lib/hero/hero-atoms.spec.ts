@@ -114,6 +114,11 @@ function countAnimated(container: HTMLElement, selector: string): number {
   ).length;
 }
 
+function useFakeTimersPerTest(): void {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+}
+
 describe('AtomField', () => {
   const prototype = Element.prototype as unknown as Record<string, unknown>;
 
@@ -325,36 +330,67 @@ describe('AtomField', () => {
     }
   });
 
-  it('splits atoms without a chain reaction, even when every hit splits', async () => {
-    const container = createContainer();
-    const field = new AtomField(container, createRandom(14), {
-      lifespanHops: [1000, 1000],
-      splitChance: 1,
-      splitCooldownMs: 0,
-      now: (): number => 0,
+  describe('split', () => {
+    useFakeTimersPerTest();
+
+    // Finishes the running animations and lets the start offset of the fragments pass
+    const step = async (): Promise<void> => {
+      await Promise.all([flush(), vi.advanceTimersByTimeAsync(300)]);
+    };
+
+    it('splits atoms without a chain reaction, even when every hit splits', async () => {
+      const field = new AtomField(createContainer(), createRandom(14), {
+        lifespanHops: [1000, 1000],
+        splitChance: 1,
+        splitCooldownMs: 0,
+        now: (): number => 0,
+      });
+      let maxWalkers = 0;
+      field.start();
+      for (let index = 0; index < 40; index++) {
+        await step();
+        maxWalkers = Math.max(maxWalkers, field.walkerCount);
+      }
+      // 7 walkers plus at most 2 fragments of one split
+      expect(maxWalkers).toBeGreaterThan(7);
+      expect(maxWalkers).toBeLessThanOrEqual(9);
+      field.stop();
     });
-    let maxWalkers = 0;
 
-    field.start();
-    for (let step = 0; step < 40; step++) {
-      await flush();
-      maxWalkers = Math.max(maxWalkers, field.walkerCount);
-    }
-
-    // 7 walkers plus at most 2 fragments of one split
-    expect(maxWalkers).toBeGreaterThan(7);
-    expect(maxWalkers).toBeLessThanOrEqual(9);
-    field.stop();
+    it('lets every fragment walk 1 to 3 hops', async () => {
+      const draws: number[] = [];
+      for (let seed = 1; seed <= 30; seed++) {
+        // An endless cooldown allows one split only, so every draw with the fragment peak is its own
+        const field = new AtomField(createContainer(), createRandom(seed), {
+          ...STEADY,
+          walkers: 1,
+          splitChance: 1,
+          splitCooldownMs: Number.POSITIVE_INFINITY,
+          now: (): number => 0,
+        });
+        const animate = vi.spyOn(Element.prototype, 'animate');
+        field.start();
+        for (let index = 0; index < 12; index++) {
+          await step();
+        }
+        field.stop();
+        draws.push(
+          animate.mock.calls.filter(([frames]) =>
+            (frames as Keyframe[]).some(frame => frame.offset === 0.3 && frame['opacity'] === 0.9),
+          ).length,
+        );
+        animate.mockRestore();
+      }
+      // One or two fragments (near the edge a jump can leave the bounds) with 1-3 hops each;
+      // more than 4 draws needs a 3-hop fragment, so the old range of 1-2 would fail
+      expect(Math.min(...draws)).toBeGreaterThanOrEqual(1);
+      expect(Math.max(...draws)).toBeGreaterThan(4);
+      expect(Math.max(...draws)).toBeLessThanOrEqual(6);
+    });
   });
 
   describe('lifespan', () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
+    useFakeTimersPerTest();
 
     const finishRunning = async (): Promise<void> => {
       for (const animation of pending.filter(item => item.playState === 'running')) {
@@ -408,13 +444,7 @@ describe('AtomField', () => {
   describe('delayed start', () => {
     const delayed = { ...STEADY, splitChance: 0, startDelayMs: 1500, startStaggerMs: 170 };
 
-    beforeEach(() => {
-      vi.useFakeTimers();
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
+    useFakeTimersPerTest();
 
     it('starts the walkers one by one after the given promise and the start delay', async () => {
       const container = createContainer();

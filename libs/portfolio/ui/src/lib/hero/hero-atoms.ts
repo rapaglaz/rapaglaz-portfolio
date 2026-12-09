@@ -1,5 +1,4 @@
 import {
-  DEFAULT_GAIT,
   fragmentJumps,
   isInside,
   nextCell,
@@ -51,9 +50,13 @@ const DEFAULT_OPTIONS: AtomFieldOptions = {
 
 const DEFAULT_GAP_PX = 22;
 const EASING = 'cubic-bezier(0.37, 0, 0.63, 1)';
-const FRAGMENT_PEAK = 0.7;
+const FRAGMENT_PEAK = 0.9;
+const FRAGMENT_HOPS: Range = [1, 3];
+const FRAGMENT_DURATION_MS: Range = [900, 1500];
+// Fragments leave one after another, so the split does not look like one rigid shape
+const FRAGMENT_START_SPREAD_MS = 250;
 const TRAIL_WIDTH_PX = 1;
-const SPLIT_FLASH_SCALE = 2.2;
+const SPLIT_FLASH_SCALE = 2.8;
 
 // Placement of a trail span and the values its animations need, all in pixels
 export type TrailSegment = {
@@ -139,8 +142,9 @@ function aborted(): DOMException {
  * - `start()` opens one slot per walker. A slot (`live()`) runs a walker for a random number of
  *   hops, then starts the next one on a new cell after a random pause.
  * - `hop()` draws a trail to the next dot; its tail follows while the next trail is drawn.
- * - `split()` breaks the atom under a walker: the walker goes on as one fragment, the others fade
- *   out after 1-2 hops. One split at a time and fragments never split, so there is no chain reaction.
+ * - `split()` breaks the atom under a walker: the walker goes on as one fragment, the others walk
+ *   off as short random snakes of 1-3 hops. One split at a time and fragments never split, so
+ *   there is no chain reaction.
  * - All elements come from fixed pools that the template renders, so the field never adds DOM.
  * - Only `transform` and `opacity` are animated, so the compositor runs the field. `pause()`
  *   holds every animation, and the walkers wait on `finished` until `resume()`.
@@ -417,7 +421,8 @@ export class AtomField {
       this.activeFragments === 0 &&
       this.options.now() - this.lastSplitAt >= this.options.splitCooldownMs &&
       this.trails.size >= 6 &&
-      this.dots.size >= 3 &&
+      // Three fragment snakes can hold two dots each while they fade
+      this.dots.size >= 6 &&
       this.random() < this.options.splitChance
     );
   }
@@ -437,23 +442,30 @@ export class AtomField {
 
     this.lastSplitAt = this.options.now();
     if (walker.dot) {
-      this.animate(walker.dot, [{ scale: 1 }, { scale: SPLIT_FLASH_SCALE }, { scale: 1 }], {
-        duration: 900,
-        easing: 'ease-out',
-      });
+      this.animate(
+        walker.dot,
+        [
+          { scale: 1 },
+          { scale: SPLIT_FLASH_SCALE, offset: 0.25 },
+          { scale: SPLIT_FLASH_SCALE, offset: 0.4 },
+          { scale: 1 },
+        ],
+        { duration: 1100, easing: 'ease-out' },
+      );
     }
     walker.next = { x: walker.cell.x + carrier.x, y: walker.cell.y + carrier.y };
 
     for (const jump of fragments) {
       this.activeFragments++;
-      void this.run({
+      void this.runFragment({
         cell: { ...walker.cell },
         next: { x: walker.cell.x + jump.x, y: walker.cell.y + jump.y },
         generation: 1,
-        hopsLeft: 1 + Math.floor(this.random() * 2),
-        duration: 1100 + this.random() * 300,
+        hopsLeft: this.between(FRAGMENT_HOPS, true),
+        duration: this.between(FRAGMENT_DURATION_MS),
         peak: FRAGMENT_PEAK,
-        gait: DEFAULT_GAIT,
+        // The first hop leaves the split along the grid; then every fragment walks its own way
+        gait: randomGait(this.random),
         dot: null,
       }).finally(() => {
         this.activeFragments--;
@@ -462,5 +474,14 @@ export class AtomField {
         }
       });
     }
+  }
+
+  private async runFragment(fragment: Walker): Promise<void> {
+    try {
+      await this.delay(this.random() * FRAGMENT_START_SPREAD_MS);
+    } catch {
+      return;
+    }
+    await this.run(fragment);
   }
 }
