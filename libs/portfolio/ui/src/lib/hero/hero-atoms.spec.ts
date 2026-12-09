@@ -342,4 +342,67 @@ describe('AtomField', () => {
       vi.useRealTimers();
     }
   });
+
+  describe('delayed start', () => {
+    const delayed = { splitChance: 0, startDelayMs: 1500, startStaggerMs: 170 };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('starts the walkers one by one after the given promise and the start delay', async () => {
+      const container = createContainer();
+      const field = new AtomField(container, createRandom(11), delayed);
+      let fadeInDone: () => void = () => undefined;
+      const fadeIn = new Promise<void>(resolve => {
+        fadeInDone = resolve;
+      });
+
+      field.start(fadeIn);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(field.walkerCount).toBe(0);
+      expect(allAnimations(container)).toHaveLength(0);
+
+      fadeInDone();
+      await vi.advanceTimersByTimeAsync(1499);
+      expect(field.walkerCount).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(field.walkerCount).toBe(1);
+      await vi.advanceTimersByTimeAsync(3 * 170);
+      expect(field.walkerCount).toBe(4);
+      field.stop();
+    });
+
+    it('starts no walker when stopped during the start delay', async () => {
+      const container = createContainer();
+      const field = new AtomField(container, createRandom(12), delayed);
+
+      field.start(Promise.resolve());
+      await vi.advanceTimersByTimeAsync(1000);
+      field.stop();
+      await vi.advanceTimersByTimeAsync(5000);
+
+      expect(field.walkerCount).toBe(0);
+      expect(allAnimations(container)).toHaveLength(0);
+    });
+
+    it('holds the start while paused and continues after resume', async () => {
+      const container = createContainer();
+      const field = new AtomField(container, createRandom(13), delayed);
+
+      field.start(Promise.resolve());
+      field.pause();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(field.walkerCount).toBe(0);
+
+      field.resume();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(field.walkerCount).toBe(4);
+      field.stop();
+    });
+  });
 });

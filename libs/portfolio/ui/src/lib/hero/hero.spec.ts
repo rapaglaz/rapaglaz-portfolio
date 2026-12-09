@@ -151,10 +151,19 @@ describe('Hero', () => {
       expect(element.querySelectorAll('.hero-dots .hero-atom-dot')).toHaveLength(16);
     });
 
-    it('starts the walkers after the first render', () => {
-      renderWithMotion(false);
+    it('starts the walkers 1.5-2 s after the grid has faded in', async () => {
+      vi.useFakeTimers();
+      try {
+        // The fake getAnimations() has no fade-in, so the delay counts from the first render
+        renderWithMotion(false);
+        await vi.advanceTimersByTimeAsync(1499);
+        expect(animate).not.toHaveBeenCalled();
 
-      expect(animate).toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(animate).toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('does not start the walkers when the user prefers reduced motion', () => {

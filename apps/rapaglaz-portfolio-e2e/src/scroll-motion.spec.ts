@@ -218,7 +218,10 @@ test.describe('Scroll-driven motion', () => {
         window.scrollTo({ top: y, behavior: 'instant' });
       }, top);
 
-    await expect.poll(async () => (await motion()).trailsRunning).toBeGreaterThan(0);
+    // The walkers start 1.5-2 s after the grid fade-in, which ends 1.7 s after load
+    await expect
+      .poll(async () => (await motion()).trailsRunning, { timeout: 10_000 })
+      .toBeGreaterThan(0);
 
     await scrollTo('end');
     await expect.poll(motion).toEqual({ trailsRunning: 0, twinklePaused: 36 });

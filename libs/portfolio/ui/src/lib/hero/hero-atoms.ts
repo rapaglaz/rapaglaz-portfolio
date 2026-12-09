@@ -11,6 +11,8 @@ export type AtomFieldOptions = {
   walkers: number;
   splitChance: number;
   splitCooldownMs: number;
+  startDelayMs: number;
+  startStaggerMs: number;
   now: () => number;
 };
 
@@ -30,6 +32,8 @@ const DEFAULT_OPTIONS: AtomFieldOptions = {
   walkers: 4,
   splitChance: 0.12,
   splitCooldownMs: 3000,
+  startDelayMs: 0,
+  startStaggerMs: 0,
   now: () => performance.now(),
 };
 
@@ -153,20 +157,18 @@ export class AtomField {
     return this.activeWalkers;
   }
 
-  start(): void {
+  start(after?: Promise<unknown>): void {
     const gap = Number.parseFloat(
       getComputedStyle(this.container).getPropertyValue('--hero-dot-gap'),
     );
     this.gapPx = gap > 0 ? gap : DEFAULT_GAP_PX;
     for (let index = 0; index < this.options.walkers; index++) {
-      void this.run({
-        cell: randomCellInside(this.bounds(), this.random),
-        generation: 0,
-        hopsLeft: Number.POSITIVE_INFINITY,
-        duration: 1600 + this.random() * 600,
-        peak: 1,
-        dot: null,
-      });
+      const delayMs = this.options.startDelayMs + index * this.options.startStaggerMs;
+      if (after === undefined && delayMs === 0) {
+        void this.run(this.newWalker());
+      } else {
+        void this.runLater(delayMs, after);
+      }
     }
   }
 
@@ -246,6 +248,29 @@ export class AtomField {
     const width = this.container.clientWidth / this.gapPx;
     const height = this.container.clientHeight / this.gapPx;
     return { cx: width * 0.5, cy: height * 0.42, rx: width * 0.41, ry: height * 0.31 };
+  }
+
+  // The cell is chosen after the wait, so a resize during the wait moves the start too
+  private newWalker(): Walker {
+    return {
+      cell: randomCellInside(this.bounds(), this.random),
+      generation: 0,
+      hopsLeft: Number.POSITIVE_INFINITY,
+      duration: 1600 + this.random() * 600,
+      peak: 1,
+      dot: null,
+    };
+  }
+
+  // delay() holds the start while paused and ends it on stop(), like a hop without a trail
+  private async runLater(delayMs: number, after?: Promise<unknown>): Promise<void> {
+    try {
+      await after;
+      await this.delay(delayMs);
+    } catch {
+      return;
+    }
+    await this.run(this.newWalker());
   }
 
   private async run(walker: Walker): Promise<void> {

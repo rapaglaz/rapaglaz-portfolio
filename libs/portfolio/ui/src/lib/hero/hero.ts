@@ -21,6 +21,9 @@ const TWINKLE_DOT_COUNT = 36;
 const DOTS_SEED = 2290;
 // Enough for 4 walkers and one split at a time, with a margin
 const ATOM_POOL_SIZE = 16;
+// The walkers start one by one 1.5-2 s after the grid has faded in, so the grid appears calm first
+const ATOM_START_DELAY_MS = 1500;
+const ATOM_START_STAGGER_MS = 170;
 
 const TWINKLE_DOTS = createTwinkleDots(TWINKLE_DOT_COUNT, createRandom(DOTS_SEED));
 
@@ -100,8 +103,14 @@ export class Hero {
   }
 
   private createField(): AtomField {
-    const field = new AtomField(this.dotsContainer().nativeElement, Math.random);
-    field.start();
+    const container = this.dotsContainer().nativeElement;
+    const field = new AtomField(container, Math.random, {
+      startDelayMs: ATOM_START_DELAY_MS,
+      startStaggerMs: ATOM_START_STAGGER_MS,
+    });
+    // Without subtree only the CSS fade-in of the grid, so the start does not depend on hydration time
+    const gridFadeIn = container.getAnimations().map(animation => animation.finished);
+    field.start(Promise.allSettled(gridFadeIn));
     return field;
   }
 }
