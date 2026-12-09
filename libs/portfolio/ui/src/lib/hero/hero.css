@@ -66,21 +66,20 @@
   top: 0;
 }
 
-/* No viewBox: one SVG unit is one CSS pixel, the same as the dot positions */
+/* One blur for all trails: measured as free, because the compositor applies it */
 .hero-trails {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  /* On the svg element, because support of CSS filter functions on SVG shapes differs between browsers */
   filter: blur(0.6px);
 }
 
+/* hero-atoms.ts places, sizes and animates every trail; it is invisible while it waits in the pool */
 .hero-trail {
-  stroke: color-mix(in srgb, var(--color-primary) 22%, transparent);
-  stroke-width: 1;
-  stroke-linecap: round;
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  border-radius: 0.5px;
   opacity: 0;
 }
 
@@ -88,6 +87,11 @@
   .hero-dot {
     animation: hero-dot-twinkle var(--dot-duration) ease-in-out var(--dot-delay) infinite;
   }
+}
+
+/* Set while the hero is not visible, so the twinkle stops costing frames */
+.hero-dots-paused .hero-dot {
+  animation-play-state: paused;
 }
 
 @keyframes hero-dot-twinkle {

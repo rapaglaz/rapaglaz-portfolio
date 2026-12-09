@@ -7,6 +7,7 @@
     class="hero-dots"
     data-testid="hero-dots"
     aria-hidden="true"
+    [class.hero-dots-paused]="!animating()"
     (animationiteration)="moveTwinkleDot($event)">
     @for (dot of twinkleDots; track $index) {
       <span
@@ -16,11 +17,11 @@
         [style.--dot-delay]="dot.delay"
         [style.--dot-duration]="dot.duration"></span>
     }
-    <svg class="hero-trails">
+    <div class="hero-trails">
       @for (item of atomPool; track item) {
-        <line class="hero-trail" />
+        <span class="hero-trail"></span>
       }
-    </svg>
+    </div>
     @for (item of atomPool; track item) {
       <span class="hero-atom-dot"></span>
     }
