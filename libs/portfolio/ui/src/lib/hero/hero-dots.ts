@@ -1,3 +1,12 @@
+/*
+ * Pure helpers of the hero background, without DOM, so the rules are testable on their own.
+ *
+ * - `createRandom()`: seeded random, so the prerendered HTML and the client render the same dots.
+ * - `createTwinkleDots()`, `randomPointInMask()`: places and timing of the bright dots.
+ * - `nextCell()`, `randomGait()`, `fragmentJumps()`: the walk rules of `AtomField`.
+ *
+ * Positions are in grid cells; `AtomField` turns them into pixels with `--hero-dot-gap`.
+ */
 export type TwinkleDot = {
   x: string;
   y: string;

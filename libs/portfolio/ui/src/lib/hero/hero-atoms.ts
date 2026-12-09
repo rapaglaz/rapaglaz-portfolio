@@ -133,11 +133,17 @@ function aborted(): DOMException {
   return new DOMException('The atom field was stopped', 'AbortError');
 }
 
-/*
- * Walkers move like snakes from dot to dot: the head draws the next segment while the tail of
- * the previous one follows. A walker can split an atom: it ends there, one fragment carries the
- * walk on and the others fade out after 1-2 jumps. All elements come from fixed pools that the
- * template renders, so even a bug in the split rules cannot flood the page.
+/**
+ * Walkers move like snakes from dot to dot on the grid of the hero background.
+ *
+ * - `start()` opens one slot per walker. A slot (`live()`) runs a walker for a random number of
+ *   hops, then starts the next one on a new cell after a random pause.
+ * - `hop()` draws a trail to the next dot; its tail follows while the next trail is drawn.
+ * - `split()` breaks the atom under a walker: the walker goes on as one fragment, the others fade
+ *   out after 1-2 hops. One split at a time and fragments never split, so there is no chain reaction.
+ * - All elements come from fixed pools that the template renders, so the field never adds DOM.
+ * - Only `transform` and `opacity` are animated, so the compositor runs the field. `pause()`
+ *   holds every animation, and the walkers wait on `finished` until `resume()`.
  */
 export class AtomField {
   private readonly options: AtomFieldOptions;

@@ -33,6 +33,14 @@ const TWINKLE_DOTS = createTwinkleDots(
   TWINKLE_START_SPREAD_S,
 );
 
+/**
+ * The first section: avatar, name, description and the animated dot background.
+ *
+ * The background starts in three steps: the grid fades in (CSS), the bright dots start one by one
+ * (CSS, seeded delays), then `AtomField` starts the walkers. The walkers run only in the browser
+ * and pause while `inView` is false or the tab is hidden; with reduced motion the background
+ * stays static.
+ */
 @Component({
   selector: 'app-hero',
   imports: [NgOptimizedImage, TranslocoModule, Badge],

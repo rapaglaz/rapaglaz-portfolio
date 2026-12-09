@@ -17,6 +17,7 @@
   }
 }
 
+/* Background: the grid fades in first; the bright dots and the walkers (hero.ts) start after it */
 .hero-section::before,
 .hero-dots {
   animation: fadeIn var(--hero-grid-fade) ease-out var(--hero-grid-delay) both;
