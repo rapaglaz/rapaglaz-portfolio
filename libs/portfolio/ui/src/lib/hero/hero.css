@@ -9,6 +9,16 @@
   /* The grid fade-in; the bright dots count their start delay from its end */
   --hero-grid-delay: 1s;
   --hero-grid-fade: 0.7s;
+  /* The dark primary has less contrast on white, so the light theme mixes in more of it */
+  --hero-trail-mix: 35%;
+  --hero-atom-mix: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  .hero-section {
+    --hero-trail-mix: 22%;
+    --hero-atom-mix: 75%;
+  }
 }
 
 @media (min-width: 768px) {
@@ -39,7 +49,7 @@
   width: var(--hero-dot-gap);
   height: var(--hero-dot-gap);
   background: radial-gradient(
-    color-mix(in srgb, var(--color-primary) 75%, transparent) 1.5px,
+    color-mix(in srgb, var(--color-primary) var(--hero-atom-mix), transparent) 1.5px,
     transparent 2.5px
   );
   opacity: 0;
@@ -69,7 +79,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--color-primary) var(--hero-trail-mix), transparent);
   border-radius: 0.5px;
   opacity: 0;
 }
