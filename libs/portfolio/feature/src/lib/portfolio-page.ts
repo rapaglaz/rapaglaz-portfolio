@@ -1,5 +1,13 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, inject } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { TranslocoService } from '@jsverse/transloco';
 import { About, Certifications, Contact, Hero, Languages, Skills } from '@rapaglaz/portfolio/ui';
@@ -56,6 +64,20 @@ function toAvailableLang(lang: string): AvailableLang {
       }
     }
 
+    /* The scroll range in which the hero is visible. The sentinel tells the hero when to stop its animations. */
+    main {
+      position: relative;
+      --hero-visible-range: 100svh;
+    }
+
+    .hero-range {
+      position: absolute;
+      inset-inline: 0;
+      top: 0;
+      height: var(--hero-visible-range);
+      pointer-events: none;
+    }
+
     /* One wrapper for all sections: separately moved sections leave hairline gaps at fractional offsets. */
     @supports (animation-timeline: scroll()) {
       @media (prefers-reduced-motion: no-preference) {
@@ -67,8 +89,12 @@ function toAvailableLang(lang: string): AvailableLang {
         }
 
         @media (max-width: 1023px) {
+          main {
+            --hero-visible-range: 70svh;
+          }
+
           main > * {
-            animation-range: 30svh 70svh;
+            animation-range: 30svh var(--hero-visible-range);
           }
 
           app-hero {
@@ -85,6 +111,7 @@ function toAvailableLang(lang: string): AvailableLang {
           /* Browsers keep the scroll area of the last layout, so the shifted curtain would leave a gap under the footer. clip, because hidden would break the sticky hero. */
           main {
             overflow-y: clip;
+            --hero-visible-range: 45svh;
           }
 
           main > app-hero {
@@ -92,7 +119,7 @@ function toAvailableLang(lang: string): AvailableLang {
             top: 0;
             animation-name: hero-recede;
             animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
-            animation-range: 0 45svh;
+            animation-range: 0 var(--hero-visible-range);
           }
 
           /* Above the pinned hero. The background closes the seams where two sections meet at a fractional pixel. */
@@ -127,8 +154,13 @@ function toAvailableLang(lang: string): AvailableLang {
       id="main-content"
       class="focus-visible:outline-primary min-h-screen focus-visible:outline-2 focus-visible:-outline-offset-2"
       tabindex="-1">
+      <div
+        #heroRange
+        class="hero-range"
+        aria-hidden="true"></div>
       <app-hero
         [openToWork]="openToWork()"
+        [inView]="heroInView()"
         (scrollCueClick)="scrollToFirstSection()" />
       <div class="sections">
         <app-about />
@@ -145,6 +177,7 @@ export class PortfolioPage {
   protected readonly certifications = CERTIFICATIONS;
   protected readonly skillCategories = SKILL_CATEGORIES;
   protected readonly contactItems = CONTACT_ITEMS;
+  protected readonly heroInView = signal(true);
 
   private readonly meta = inject(Meta);
   private readonly titleService = inject(Title);
@@ -152,10 +185,12 @@ export class PortfolioPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly transloco = inject(TranslocoService);
   private readonly activeLang = toAvailableLang(this.transloco.getActiveLang());
+  private readonly heroRange = viewChild.required<ElementRef<HTMLElement>>('heroRange');
 
   constructor() {
     this.initSeoTags();
     this.destroyRef.onDestroy(() => this.cleanupSeoTags());
+    afterNextRender(() => this.observeHeroRange());
   }
 
   protected scrollToFirstSection(): void {
@@ -173,6 +208,21 @@ export class PortfolioPage {
     const reduceMotion = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     win.scrollTo({ top: top - stickyTop, behavior: reduceMotion ? 'auto' : 'smooth' });
     band.querySelector<HTMLElement>('h2 button')?.focus({ preventScroll: true });
+  }
+
+  // The hero cannot see that it is covered: from lg it stays sticky under the sections
+  private observeHeroRange(): void {
+    if (typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      const entry = entries.at(-1);
+      if (entry) {
+        this.heroInView.set(entry.isIntersecting);
+      }
+    });
+    observer.observe(this.heroRange().nativeElement);
+    this.destroyRef.onDestroy(() => observer.disconnect());
   }
 
   private initSeoTags(): void {

@@ -196,4 +196,35 @@ test.describe('Scroll-driven motion', () => {
     expect(colors.curtain).toBe(colors.section);
     expect(colors.curtain).toMatch(/^rgb\(/);
   });
+
+  test('pauses the hero background while the hero is out of sight', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await visitPortfolio(page, '/en');
+    const motion = (): Promise<{ trailsRunning: number; twinklePaused: number }> =>
+      page.evaluate(() => {
+        const trails = [...document.querySelectorAll('.hero-trail')].flatMap(trail =>
+          trail.getAnimations(),
+        );
+        const dots = [...document.querySelectorAll('.hero-dot')];
+        return {
+          trailsRunning: trails.filter(animation => animation.playState === 'running').length,
+          twinklePaused: dots.filter(dot => getComputedStyle(dot).animationPlayState === 'paused')
+            .length,
+        };
+      });
+    const scrollTo = (top: 'top' | 'end'): Promise<void> =>
+      page.evaluate(target => {
+        const y = target === 'top' ? 0 : (document.scrollingElement?.scrollHeight ?? 0);
+        window.scrollTo({ top: y, behavior: 'instant' });
+      }, top);
+
+    await expect.poll(async () => (await motion()).trailsRunning).toBeGreaterThan(0);
+
+    await scrollTo('end');
+    await expect.poll(motion).toEqual({ trailsRunning: 0, twinklePaused: 36 });
+
+    await scrollTo('top');
+    await expect.poll(async () => (await motion()).trailsRunning).toBeGreaterThan(0);
+    expect((await motion()).twinklePaused).toBe(0);
+  });
 });

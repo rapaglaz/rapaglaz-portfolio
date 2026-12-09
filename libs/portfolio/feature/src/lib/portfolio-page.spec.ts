@@ -3,12 +3,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, type Signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Title } from '@angular/platform-browser';
+import { By, Title } from '@angular/platform-browser';
 import { TranslocoService } from '@jsverse/transloco';
+import { Hero } from '@rapaglaz/portfolio/ui';
 import { FeatureFlagService } from '@rapaglaz/shared/data-access';
 import { provideTranslocoTesting } from '@rapaglaz/shared/testing';
 import { firstValueFrom } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortfolioPage } from './portfolio-page';
 
 describe('PortfolioPage', () => {
@@ -172,5 +173,80 @@ describe('PortfolioPage', () => {
     openToWork.set(true);
     page.detectChanges();
     expect(count('hero-badge-mobile')).toBe(1);
+  });
+
+  describe('hero range', () => {
+    type Notify = (entries: Pick<IntersectionObserverEntry, 'isIntersecting'>[]) => void;
+    let observers: { callback: Notify; targets: Element[]; disconnect: ReturnType<typeof vi.fn> }[];
+
+    // The sections observe themselves too, for the scroll reveal
+    const heroRangeObserver = (): (typeof observers)[number] | undefined =>
+      observers.find(observer => observer.targets.some(target => target.matches('.hero-range')));
+
+    const heroInView = (page: ComponentFixture<PortfolioPage>): boolean =>
+      (page.debugElement.query(By.directive(Hero)).componentInstance as Hero).inView();
+
+    beforeEach(() => {
+      observers = [];
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          private readonly entry = {
+            callback: (() => undefined) as Notify,
+            targets: [] as Element[],
+            disconnect: vi.fn(),
+          };
+          constructor(callback: Notify) {
+            this.entry.callback = callback;
+            observers.push(this.entry);
+          }
+          observe(target: Element): void {
+            this.entry.targets.push(target);
+          }
+          disconnect(): void {
+            this.entry.disconnect();
+          }
+        },
+      );
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('tells the hero when its visible scroll range leaves the viewport', () => {
+      const page = TestBed.createComponent(PortfolioPage);
+      page.detectChanges();
+
+      const observer = heroRangeObserver();
+      const notify = (entries: Pick<IntersectionObserverEntry, 'isIntersecting'>[]): void =>
+        observer?.callback(entries);
+      expect(observer?.targets).toHaveLength(1);
+      expect(observer?.targets[0].getAttribute('aria-hidden')).toBe('true');
+      expect(heroInView(page)).toBe(true);
+
+      notify([{ isIntersecting: false }]);
+      page.detectChanges();
+      expect(heroInView(page)).toBe(false);
+
+      notify([{ isIntersecting: false }, { isIntersecting: true }]);
+      page.detectChanges();
+      expect(heroInView(page)).toBe(true);
+
+      notify([]);
+      page.detectChanges();
+      expect(heroInView(page)).toBe(true);
+
+      page.destroy();
+      expect(observer?.disconnect).toHaveBeenCalled();
+    });
+
+    it('keeps the hero animated when the browser has no IntersectionObserver', () => {
+      vi.stubGlobal('IntersectionObserver', undefined);
+      const page = TestBed.createComponent(PortfolioPage);
+      page.detectChanges();
+
+      expect(heroInView(page)).toBe(true);
+    });
   });
 });

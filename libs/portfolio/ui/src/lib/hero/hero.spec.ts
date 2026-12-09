@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslocoTesting } from '@rapaglaz/shared/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hero } from './hero';
+import { AtomField } from './hero-atoms';
 
 describe('Hero', () => {
   let fixture: ComponentFixture<Hero>;
@@ -103,12 +104,25 @@ describe('Hero', () => {
     let animate: ReturnType<typeof vi.fn>;
     let motionFixture: ComponentFixture<Hero> | undefined;
 
+    let motionListeners: ((event: { matches: boolean }) => void)[];
+    let removeMotionListener: ReturnType<typeof vi.fn>;
+
     const renderWithMotion = (reduceMotion: boolean): HTMLElement => {
-      window.matchMedia = vi.fn().mockReturnValue({ matches: reduceMotion });
+      motionListeners = [];
+      removeMotionListener = vi.fn();
+      window.matchMedia = vi.fn().mockReturnValue({
+        matches: reduceMotion,
+        addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) =>
+          motionListeners.push(listener),
+        removeEventListener: removeMotionListener,
+      });
       motionFixture = TestBed.createComponent(Hero);
       motionFixture.detectChanges();
       return motionFixture.nativeElement as HTMLElement;
     };
+
+    const dotsOf = (element: HTMLElement): Element | null =>
+      element.querySelector('[data-testid="hero-dots"]');
 
     beforeEach(() => {
       animate = vi.fn((): Pick<Animation, 'finished' | 'cancel'> => ({
@@ -122,6 +136,8 @@ describe('Hero', () => {
     afterEach(() => {
       // Destroyed before the fakes go away, because destroy stops the walkers through them
       motionFixture?.destroy();
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(document, 'visibilityState');
       motionFixture = undefined;
       delete prototype['animate'];
       delete prototype['getAnimations'];
@@ -145,6 +161,66 @@ describe('Hero', () => {
       renderWithMotion(true);
 
       expect(animate).not.toHaveBeenCalled();
+    });
+
+    it('pauses the walkers and the twinkle while the page reports the hero as not in view', () => {
+      const pause = vi.spyOn(AtomField.prototype, 'pause');
+      const resume = vi.spyOn(AtomField.prototype, 'resume');
+      const element = renderWithMotion(false);
+      const shown = motionFixture as ComponentFixture<Hero>;
+
+      shown.componentRef.setInput('inView', false);
+      shown.detectChanges();
+      TestBed.tick();
+
+      expect(pause).toHaveBeenCalled();
+      expect(dotsOf(element)?.classList.contains('hero-dots-paused')).toBe(true);
+
+      shown.componentRef.setInput('inView', true);
+      shown.detectChanges();
+      TestBed.tick();
+
+      expect(resume).toHaveBeenCalled();
+      expect(dotsOf(element)?.classList.contains('hero-dots-paused')).toBe(false);
+    });
+
+    it('pauses the walkers while the tab is hidden', () => {
+      const pause = vi.spyOn(AtomField.prototype, 'pause');
+      const element = renderWithMotion(false);
+
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      motionFixture?.detectChanges();
+      TestBed.tick();
+
+      expect(pause).toHaveBeenCalled();
+      expect(dotsOf(element)?.classList.contains('hero-dots-paused')).toBe(true);
+    });
+
+    it('stops the walkers when reduced motion is turned on and starts them again when it is off', () => {
+      const start = vi.spyOn(AtomField.prototype, 'start');
+      const stop = vi.spyOn(AtomField.prototype, 'stop');
+      renderWithMotion(false);
+      expect(start).toHaveBeenCalledTimes(1);
+
+      for (const listener of motionListeners) listener({ matches: true });
+      expect(stop).toHaveBeenCalledTimes(1);
+
+      for (const listener of motionListeners) listener({ matches: false });
+      expect(start).toHaveBeenCalledTimes(2);
+    });
+
+    it('removes its listeners and stops the walkers on destroy', () => {
+      const stop = vi.spyOn(AtomField.prototype, 'stop');
+      const removeListener = vi.spyOn(document, 'removeEventListener');
+      renderWithMotion(false);
+
+      motionFixture?.destroy();
+      motionFixture = undefined;
+
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(removeMotionListener).toHaveBeenCalledWith('change', expect.any(Function));
+      expect(removeListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
     });
   });
 });
