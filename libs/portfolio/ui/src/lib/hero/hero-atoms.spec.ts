@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AtomField, trailSegment } from './hero-atoms';
+import { AtomField } from './hero-atoms';
 import { createRandom } from './hero-dots';
 
 type FakeAnimation = {
@@ -12,7 +12,9 @@ type FakeAnimation = {
   play: () => void;
 };
 
-const POOL_SIZE = 16;
+const POOL_SIZE = 24;
+// Fixed walkers that do not die during a test, so the counts below do not depend on the defaults
+const STEADY = { walkers: 4, lifespanHops: [1000, 1000] } as const;
 
 /*
  * jsdom has no Web Animations API. This fake finishes animations only when the test says so and,
@@ -112,28 +114,6 @@ function countAnimated(container: HTMLElement, selector: string): number {
   ).length;
 }
 
-describe('trailSegment', () => {
-  const GAP = 22;
-
-  it.each([
-    { name: 'right', to: { x: 8, y: 4 }, origin: 'left center', axis: 'X', shift: 66, x: 120.5 },
-    { name: 'left', to: { x: 2, y: 4 }, origin: 'right center', axis: 'X', shift: -66, x: 54.5 },
-  ])('covers a horizontal jump to the $name with round ends', ({ to, origin, axis, shift, x }) => {
-    const segment = trailSegment({ x: 5, y: 4 }, to, GAP);
-
-    expect(segment).toEqual({ x, y: 98.5, width: 67, height: 1, origin, axis, shift });
-  });
-
-  it.each([
-    { name: 'down', to: { x: 5, y: 6 }, origin: 'center top', shift: 44, y: 98.5 },
-    { name: 'up', to: { x: 5, y: 2 }, origin: 'center bottom', shift: -44, y: 54.5 },
-  ])('covers a vertical jump $name with round ends', ({ to, origin, shift, y }) => {
-    const segment = trailSegment({ x: 5, y: 4 }, to, GAP);
-
-    expect(segment).toEqual({ x: 120.5, y, width: 1, height: 45, origin, axis: 'Y', shift });
-  });
-});
-
 describe('AtomField', () => {
   const prototype = Element.prototype as unknown as Record<string, unknown>;
 
@@ -152,7 +132,10 @@ describe('AtomField', () => {
 
   it('starts every walker on its own lit dot and draws its first segment', () => {
     const container = createContainer();
-    const field = new AtomField(container, createRandom(1), { splitChance: 0 });
+    const field = new AtomField(container, createRandom(1), {
+      ...STEADY,
+      splitChance: 0,
+    });
 
     field.start();
 
@@ -164,7 +147,11 @@ describe('AtomField', () => {
 
   it('draws a trail with transform only and lets the tail follow to the target', async () => {
     const container = createContainer();
-    const field = new AtomField(container, createRandom(10), { walkers: 1, splitChance: 0 });
+    const field = new AtomField(container, createRandom(10), {
+      ...STEADY,
+      walkers: 1,
+      splitChance: 0,
+    });
 
     field.start();
     const trail = [...container.querySelectorAll<HTMLElement>('.hero-trail')].find(
@@ -192,7 +179,10 @@ describe('AtomField', () => {
 
   it('keeps the number of walkers constant without splits', async () => {
     const container = createContainer();
-    const field = new AtomField(container, createRandom(2), { splitChance: 0 });
+    const field = new AtomField(container, createRandom(2), {
+      ...STEADY,
+      splitChance: 0,
+    });
 
     field.start();
     for (let step = 0; step < 20; step++) {
@@ -202,30 +192,9 @@ describe('AtomField', () => {
     field.stop();
   });
 
-  it('splits atoms without a chain reaction, even when every hit splits', async () => {
-    const container = createContainer();
-    const field = new AtomField(container, createRandom(3), {
-      splitChance: 1,
-      splitCooldownMs: 0,
-      now: (): number => 0,
-    });
-    let maxWalkers = 0;
-
-    field.start();
-    for (let step = 0; step < 40; step++) {
-      await flush();
-      maxWalkers = Math.max(maxWalkers, field.walkerCount);
-    }
-
-    // 4 walkers plus at most 2 fragments of one split
-    expect(maxWalkers).toBeGreaterThan(4);
-    expect(maxWalkers).toBeLessThanOrEqual(6);
-    field.stop();
-  });
-
   it('stops all walkers and cancels their animations', async () => {
     const container = createContainer();
-    const field = new AtomField(container, createRandom(4));
+    const field = new AtomField(container, createRandom(4), STEADY);
 
     field.start();
     await flush();
@@ -238,7 +207,10 @@ describe('AtomField', () => {
 
   it('freezes all walkers while paused and continues after resume', async () => {
     const container = createContainer();
-    const field = new AtomField(container, createRandom(5), { splitChance: 0 });
+    const field = new AtomField(container, createRandom(5), {
+      ...STEADY,
+      splitChance: 0,
+    });
 
     field.start();
     await flush();
@@ -261,7 +233,10 @@ describe('AtomField', () => {
 
   it('keeps finished animations at their end state across pause and resume', () => {
     const container = createContainer();
-    const field = new AtomField(container, createRandom(6), { splitChance: 0 });
+    const field = new AtomField(container, createRandom(6), {
+      ...STEADY,
+      splitChance: 0,
+    });
 
     field.start();
     // The dots are lit while the walkers still draw their first segments
@@ -282,7 +257,10 @@ describe('AtomField', () => {
 
   it('starts animations paused when a hop begins right after pause', async () => {
     const container = createContainer();
-    const field = new AtomField(container, createRandom(7), { splitChance: 0 });
+    const field = new AtomField(container, createRandom(7), {
+      ...STEADY,
+      splitChance: 0,
+    });
 
     field.start();
     const firstDraws = [...pending];
@@ -303,7 +281,7 @@ describe('AtomField', () => {
 
   it('ignores pause and resume after stop', async () => {
     const container = createContainer();
-    const field = new AtomField(container, createRandom(8));
+    const field = new AtomField(container, createRandom(8), STEADY);
 
     field.start();
     field.pause();
@@ -319,7 +297,11 @@ describe('AtomField', () => {
   it('waits without trails while paused and ends the wait on stop', async () => {
     const container = createContainer();
     container.querySelectorAll('.hero-trail').forEach(trail => trail.remove());
-    const field = new AtomField(container, createRandom(9), { walkers: 1, splitChance: 0 });
+    const field = new AtomField(container, createRandom(9), {
+      ...STEADY,
+      walkers: 1,
+      splitChance: 0,
+    });
     vi.useFakeTimers();
     try {
       field.start();
@@ -343,8 +325,88 @@ describe('AtomField', () => {
     }
   });
 
+  it('splits atoms without a chain reaction, even when every hit splits', async () => {
+    const container = createContainer();
+    const field = new AtomField(container, createRandom(14), {
+      lifespanHops: [1000, 1000],
+      splitChance: 1,
+      splitCooldownMs: 0,
+      now: (): number => 0,
+    });
+    let maxWalkers = 0;
+
+    field.start();
+    for (let step = 0; step < 40; step++) {
+      await flush();
+      maxWalkers = Math.max(maxWalkers, field.walkerCount);
+    }
+
+    // 7 walkers plus at most 2 fragments of one split
+    expect(maxWalkers).toBeGreaterThan(7);
+    expect(maxWalkers).toBeLessThanOrEqual(9);
+    field.stop();
+  });
+
+  describe('lifespan', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const finishRunning = async (): Promise<void> => {
+      for (const animation of pending.filter(item => item.playState === 'running')) {
+        animation.finish();
+      }
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    it('fades a walker out after its hops and starts the next one after a pause', async () => {
+      const container = createContainer();
+      const field = new AtomField(container, createRandom(15), {
+        walkers: 1,
+        splitChance: 0,
+        lifespanHops: [2, 2],
+        respawnDelayMs: [1000, 1000],
+      });
+
+      field.start();
+      expect(field.walkerCount).toBe(1);
+      await finishRunning();
+      await finishRunning();
+      expect(field.walkerCount).toBe(0);
+
+      await vi.advanceTimersByTimeAsync(999);
+      expect(field.walkerCount).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(field.walkerCount).toBe(1);
+      field.stop();
+    });
+
+    it('starts no next walker when stopped during the pause', async () => {
+      const container = createContainer();
+      const field = new AtomField(container, createRandom(16), {
+        walkers: 1,
+        splitChance: 0,
+        lifespanHops: [1, 1],
+        respawnDelayMs: [1000, 1000],
+      });
+
+      field.start();
+      await finishRunning();
+      expect(field.walkerCount).toBe(0);
+      field.stop();
+      await vi.advanceTimersByTimeAsync(5000);
+
+      expect(field.walkerCount).toBe(0);
+      expect(allAnimations(container)).toHaveLength(0);
+    });
+  });
+
   describe('delayed start', () => {
-    const delayed = { splitChance: 0, startDelayMs: 1500, startStaggerMs: 170 };
+    const delayed = { ...STEADY, splitChance: 0, startDelayMs: 1500, startStaggerMs: 170 };
 
     beforeEach(() => {
       vi.useFakeTimers();

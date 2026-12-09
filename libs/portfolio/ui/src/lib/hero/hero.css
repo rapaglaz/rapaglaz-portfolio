@@ -6,6 +6,9 @@
   padding-bottom: 1rem;
   /* Shared by the grid, the twinkling dots and hero-atoms.ts, so that all stay on the same cells */
   --hero-dot-gap: 22px;
+  /* The grid fade-in; the bright dots count their start delay from its end */
+  --hero-grid-delay: 1s;
+  --hero-grid-fade: 0.7s;
 }
 
 @media (min-width: 768px) {
@@ -14,9 +17,10 @@
   }
 }
 
+/* Background: the grid fades in first; the bright dots and the walkers (hero.ts) start after it */
 .hero-section::before,
 .hero-dots {
-  animation: fadeIn 0.7s ease-out 1s both;
+  animation: fadeIn var(--hero-grid-fade) ease-out var(--hero-grid-delay) both;
   position: absolute;
   inset: var(--navbar-height, 7rem) 0 0;
   z-index: -1;
@@ -85,7 +89,8 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .hero-dot {
-    animation: hero-dot-twinkle var(--dot-duration) ease-in-out var(--dot-delay) infinite;
+    animation: hero-dot-twinkle var(--dot-duration) ease-in-out
+      calc(var(--hero-grid-delay) + var(--hero-grid-fade) + var(--dot-delay)) infinite;
   }
 }
 

@@ -5,6 +5,7 @@ import {
   isInside,
   nextCell,
   randomCellInside,
+  randomGait,
   type Bounds,
   type Cell,
 } from './hero-dots';
@@ -65,6 +66,52 @@ describe('hero dots', () => {
     }
     // Straight jumps happen, so the path is not a staircase of turns only
     expect(straightJumps).toBeGreaterThan(100);
+  });
+
+  it('gives every walker its own temperament within calm limits', () => {
+    const random = createRandom(21);
+    const gaits = Array.from({ length: 300 }, () => randomGait(random));
+
+    for (const gait of gaits) {
+      expect(gait.straightChance).toBeGreaterThanOrEqual(0.15);
+      expect(gait.straightChance).toBeLessThan(0.65);
+      expect(gait.minJump).toBeGreaterThanOrEqual(1);
+      expect(gait.maxJump).toBeGreaterThan(gait.minJump);
+      expect(gait.maxJump).toBeLessThanOrEqual(4);
+    }
+    expect(new Set(gaits.map(gait => `${gait.minJump}-${gait.maxJump}`))).toEqual(
+      new Set(['1-2', '1-3', '2-3', '2-4']),
+    );
+  });
+
+  it('walks with the jump lengths and the straight chance of its gait', () => {
+    const walk = (straightChance: number): { lengths: Set<number>; straight: number } => {
+      const random = createRandom(22);
+      const gait = { straightChance, minJump: 1, maxJump: 4 };
+      let cell: Cell = { x: 31, y: 14 };
+      let lastJump: Cell | undefined;
+      const lengths = new Set<number>();
+      let straight = 0;
+      for (let index = 0; index < 500; index++) {
+        const next = nextCell(cell, lastJump, BOUNDS, random, gait);
+        const jump = { x: next.x - cell.x, y: next.y - cell.y };
+        expect(isInside(next, BOUNDS)).toBe(true);
+        expect(isAlongGrid(jump)).toBe(true);
+        lengths.add(chebyshev(jump));
+        if (lastJump && jump.x * lastJump.x + jump.y * lastJump.y > 0) {
+          straight++;
+        }
+        cell = next;
+        lastJump = jump;
+      }
+      return { lengths, straight };
+    };
+
+    const calm = walk(0.9);
+    const restless = walk(0.1);
+
+    expect(calm.lengths).toEqual(new Set([1, 2, 3, 4]));
+    expect(calm.straight).toBeGreaterThan(restless.straight + 100);
   });
 
   it('turns back to the center along one axis when the walker is outside the bounds', () => {

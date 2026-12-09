@@ -1,11 +1,17 @@
 import {
+  DEFAULT_GAIT,
   fragmentJumps,
   isInside,
   nextCell,
   randomCellInside,
+  randomGait,
   type Bounds,
   type Cell,
+  type Gait,
 } from './hero-dots';
+
+// Inclusive range from which a value is drawn at random
+export type Range = readonly [min: number, max: number];
 
 export type AtomFieldOptions = {
   walkers: number;
@@ -13,6 +19,9 @@ export type AtomFieldOptions = {
   splitCooldownMs: number;
   startDelayMs: number;
   startStaggerMs: number;
+  // A walker lives this many hops; then it fades out and the next one appears after a pause
+  lifespanHops: Range;
+  respawnDelayMs: Range;
   now: () => number;
 };
 
@@ -25,15 +34,18 @@ type Walker = {
   hopsLeft: number;
   duration: number;
   peak: number;
+  gait: Gait;
   dot: Element | null;
 };
 
 const DEFAULT_OPTIONS: AtomFieldOptions = {
-  walkers: 4,
-  splitChance: 0.12,
+  walkers: 7,
+  splitChance: 0.16,
   splitCooldownMs: 3000,
   startDelayMs: 0,
   startStaggerMs: 0,
+  lifespanHops: [6, 20],
+  respawnDelayMs: [500, 3000],
   now: () => performance.now(),
 };
 
@@ -121,11 +133,17 @@ function aborted(): DOMException {
   return new DOMException('The atom field was stopped', 'AbortError');
 }
 
-/*
- * Walkers move like snakes from dot to dot: the head draws the next segment while the tail of
- * the previous one follows. A walker can split an atom: it ends there, one fragment carries the
- * walk on and the others fade out after 1-2 jumps. All elements come from fixed pools that the
- * template renders, so even a bug in the split rules cannot flood the page.
+/**
+ * Walkers move like snakes from dot to dot on the grid of the hero background.
+ *
+ * - `start()` opens one slot per walker. A slot (`live()`) runs a walker for a random number of
+ *   hops, then starts the next one on a new cell after a random pause.
+ * - `hop()` draws a trail to the next dot; its tail follows while the next trail is drawn.
+ * - `split()` breaks the atom under a walker: the walker goes on as one fragment, the others fade
+ *   out after 1-2 hops. One split at a time and fragments never split, so there is no chain reaction.
+ * - All elements come from fixed pools that the template renders, so the field never adds DOM.
+ * - Only `transform` and `opacity` are animated, so the compositor runs the field. `pause()`
+ *   holds every animation, and the walkers wait on `finished` until `resume()`.
  */
 export class AtomField {
   private readonly options: AtomFieldOptions;
@@ -163,12 +181,7 @@ export class AtomField {
     );
     this.gapPx = gap > 0 ? gap : DEFAULT_GAP_PX;
     for (let index = 0; index < this.options.walkers; index++) {
-      const delayMs = this.options.startDelayMs + index * this.options.startStaggerMs;
-      if (after === undefined && delayMs === 0) {
-        void this.run(this.newWalker());
-      } else {
-        void this.runLater(delayMs, after);
-      }
+      void this.live(this.options.startDelayMs + index * this.options.startStaggerMs, after);
     }
   }
 
@@ -255,22 +268,43 @@ export class AtomField {
     return {
       cell: randomCellInside(this.bounds(), this.random),
       generation: 0,
-      hopsLeft: Number.POSITIVE_INFINITY,
+      hopsLeft: this.between(this.options.lifespanHops, true),
       duration: 1600 + this.random() * 600,
       peak: 1,
+      gait: randomGait(this.random),
       dot: null,
     };
   }
 
-  // delay() holds the start while paused and ends it on stop(), like a hop without a trail
-  private async runLater(delayMs: number, after?: Promise<unknown>): Promise<void> {
+  private between([min, max]: Range, whole = false): number {
+    return whole
+      ? min + Math.floor(this.random() * (max - min + 1))
+      : min + this.random() * (max - min);
+  }
+
+  /*
+   * One walker slot: the first walker waits for `after` and the start delay, every next one for a
+   * random pause, and each appears on a new random cell. delay() holds a wait while paused and
+   * ends it on stop(). The next life starts without await, so the promise chain does not grow.
+   */
+  private async live(delayMs: number, after?: Promise<unknown>): Promise<void> {
     try {
-      await after;
-      await this.delay(delayMs);
+      if (after !== undefined) {
+        await after;
+      }
+      if (delayMs > 0) {
+        await this.delay(delayMs);
+      }
     } catch {
       return;
     }
+    if (this.stopped) {
+      return;
+    }
     await this.run(this.newWalker());
+    if (!this.stopped) {
+      void this.live(this.between(this.options.respawnDelayMs));
+    }
   }
 
   private async run(walker: Walker): Promise<void> {
@@ -293,7 +327,8 @@ export class AtomField {
       return;
     }
     const target =
-      walker.next ?? nextCell(walker.cell, walker.lastJump, this.bounds(), this.random);
+      walker.next ??
+      nextCell(walker.cell, walker.lastJump, this.bounds(), this.random, walker.gait);
     walker.next = undefined;
     await this.hop(walker, target);
     walker.hopsLeft--;
@@ -418,6 +453,7 @@ export class AtomField {
         hopsLeft: 1 + Math.floor(this.random() * 2),
         duration: 1100 + this.random() * 300,
         peak: FRAGMENT_PEAK,
+        gait: DEFAULT_GAIT,
         dot: null,
       }).finally(() => {
         this.activeFragments--;

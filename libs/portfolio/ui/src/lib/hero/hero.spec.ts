@@ -78,7 +78,8 @@ describe('Hero', () => {
       expect(dot.x).toBeLessThanOrEqual(100);
       expect(dot.y).toBeGreaterThanOrEqual(0);
       expect(dot.y).toBeLessThanOrEqual(100);
-      expect(dot.delay).toBeLessThanOrEqual(0);
+      expect(dot.delay).toBeGreaterThanOrEqual(0);
+      expect(dot.delay).toBeLessThanOrEqual(4);
       expect(dot.duration).toBeGreaterThanOrEqual(6);
     }
     expect(readDots(secondFixture.nativeElement as HTMLElement)).toEqual(dots);
@@ -147,16 +148,16 @@ describe('Hero', () => {
     it('renders a fixed pool of trails and dots for the walkers', () => {
       const element = renderWithMotion(false);
 
-      expect(element.querySelectorAll('.hero-dots .hero-trail')).toHaveLength(16);
-      expect(element.querySelectorAll('.hero-dots .hero-atom-dot')).toHaveLength(16);
+      expect(element.querySelectorAll('.hero-dots .hero-trail')).toHaveLength(24);
+      expect(element.querySelectorAll('.hero-dots .hero-atom-dot')).toHaveLength(24);
     });
 
-    it('starts the walkers 1.5-2 s after the grid has faded in', async () => {
+    it('starts the walkers 3-3.5 s after the grid has faded in', async () => {
       vi.useFakeTimers();
       try {
         // The fake getAnimations() has no fade-in, so the delay counts from the first render
         renderWithMotion(false);
-        await vi.advanceTimersByTimeAsync(1499);
+        await vi.advanceTimersByTimeAsync(2999);
         expect(animate).not.toHaveBeenCalled();
 
         await vi.advanceTimersByTimeAsync(1);

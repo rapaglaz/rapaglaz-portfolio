@@ -18,15 +18,29 @@ import { AtomField } from './hero-atoms';
 import { createRandom, createTwinkleDots, randomPointInMask } from './hero-dots';
 
 const TWINKLE_DOT_COUNT = 36;
+// The bright dots start at random within 4 s after the grid fade-in
+const TWINKLE_START_SPREAD_S = 4;
 const DOTS_SEED = 2290;
-// Enough for 4 walkers and one split at a time, with a margin
-const ATOM_POOL_SIZE = 16;
-// The walkers start one by one 1.5-2 s after the grid has faded in, so the grid appears calm first
-const ATOM_START_DELAY_MS = 1500;
-const ATOM_START_STAGGER_MS = 170;
+// A walker holds up to 2 trails and 2 dots, so 7 walkers leave room for one split at a time
+const ATOM_POOL_SIZE = 24;
+// The walkers start one by one 3-3.5 s after the grid has faded in, when the first bright dots shine
+const ATOM_START_DELAY_MS = 3000;
+const ATOM_START_STAGGER_MS = 85;
 
-const TWINKLE_DOTS = createTwinkleDots(TWINKLE_DOT_COUNT, createRandom(DOTS_SEED));
+const TWINKLE_DOTS = createTwinkleDots(
+  TWINKLE_DOT_COUNT,
+  createRandom(DOTS_SEED),
+  TWINKLE_START_SPREAD_S,
+);
 
+/**
+ * The first section: avatar, name, description and the animated dot background.
+ *
+ * The background starts in three steps: the grid fades in (CSS), the bright dots start one by one
+ * (CSS, seeded delays), then `AtomField` starts the walkers. The walkers run only in the browser
+ * and pause while `inView` is false or the tab is hidden; with reduced motion the background
+ * stays static.
+ */
 @Component({
   selector: 'app-hero',
   imports: [NgOptimizedImage, TranslocoModule, Badge],
