@@ -58,13 +58,17 @@ export function randomPointInMask(random: () => number): Pick<TwinkleDot, 'x' | 
   };
 }
 
-export function createTwinkleDots(count: number, random: () => number): TwinkleDot[] {
+// The delay counts from the end of the grid fade-in, so the dots light up one by one on a calm grid
+export function createTwinkleDots(
+  count: number,
+  random: () => number,
+  startSpreadS: number,
+): TwinkleDot[] {
   return Array.from({ length: count }, () => {
     const duration = 6 + random() * 6;
     return {
       ...randomPointInMask(random),
-      // A negative delay starts every dot in the middle of its own cycle, so they do not pulse together
-      delay: `${(-random() * duration).toFixed(1)}s`,
+      delay: `${(random() * startSpreadS).toFixed(1)}s`,
       duration: `${duration.toFixed(1)}s`,
     };
   });

@@ -18,14 +18,20 @@ import { AtomField } from './hero-atoms';
 import { createRandom, createTwinkleDots, randomPointInMask } from './hero-dots';
 
 const TWINKLE_DOT_COUNT = 36;
+// The bright dots start at random within 4 s after the grid fade-in
+const TWINKLE_START_SPREAD_S = 4;
 const DOTS_SEED = 2290;
 // A walker holds up to 2 trails and 2 dots, so 7 walkers leave room for one split at a time
 const ATOM_POOL_SIZE = 24;
-// The walkers start one by one 1.5-2 s after the grid has faded in, so the grid appears calm first
-const ATOM_START_DELAY_MS = 1500;
+// The walkers start one by one 3-3.5 s after the grid has faded in, when the first bright dots shine
+const ATOM_START_DELAY_MS = 3000;
 const ATOM_START_STAGGER_MS = 85;
 
-const TWINKLE_DOTS = createTwinkleDots(TWINKLE_DOT_COUNT, createRandom(DOTS_SEED));
+const TWINKLE_DOTS = createTwinkleDots(
+  TWINKLE_DOT_COUNT,
+  createRandom(DOTS_SEED),
+  TWINKLE_START_SPREAD_S,
+);
 
 @Component({
   selector: 'app-hero',
