@@ -35,6 +35,40 @@ runs:
       if: ${{ inputs.build-artifact-name == '' }}
       uses: ./.github/actions/build
 
+    # azure.archive.ubuntu.com sometimes serves packages below 1 MB/s without an error, so apt
+    # never fails over to the next mirror. Remove this when the runner image handles a slow mirror:
+    # https://github.com/actions/runner-images/issues/14823
+    - name: Skip the Azure apt mirror
+      shell: bash
+      run: sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
+
+    # `playwright install --with-deps` downloads up to 180 MB of apt packages. apt reuses a cached
+    # .deb only when its hash matches the signed package index, so an older set restored by
+    # restore-keys is safe and apt fetches only the changed packages.
+    - name: Prepare apt cache key
+      id: apt-prepare
+      shell: bash
+      env:
+        CONFIGURATION: ${{ inputs.configuration }}
+        LOCK_HASH: ${{ hashFiles('pnpm-lock.yaml') }}
+      run: |
+        prefix="apt-$ImageOS-$CONFIGURATION-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix$LOCK_HASH" >> "$GITHUB_OUTPUT"
+
+    - name: Restore apt packages
+      id: apt-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/apt-archives
+        key: ${{ steps.apt-prepare.outputs.key }}
+        restore-keys: ${{ steps.apt-prepare.outputs.prefix }}
+
+    - name: Load apt packages
+      if: ${{ steps.apt-cache.outputs.cache-matched-key != '' }}
+      shell: bash
+      run: sudo cp ~/.cache/apt-archives/*.deb /var/cache/apt/archives/
+
     # The ci-* configurations install their browser and its system dependencies inside the
     # Nx task, so a remote cache hit skips both the install and the tests.
     - name: Run Playwright tests
@@ -42,6 +76,28 @@ runs:
       env:
         CONFIGURATION: ${{ inputs.configuration }}
       run: pnpm exec nx e2e rapaglaz-portfolio-e2e "--configuration=$CONFIGURATION"
+
+    # Saved also after failed tests, so that the next run does not hit the mirror again.
+    # autoclean drops packages that the index no longer lists, so restored old versions do not pile up.
+    - name: Collect apt packages
+      id: apt-collect
+      if: ${{ !cancelled() && steps.apt-cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: |
+        sudo apt-get autoclean -qq
+        if ls /var/cache/apt/archives/*.deb > /dev/null 2>&1; then
+          rm -rf ~/.cache/apt-archives
+          mkdir -p ~/.cache/apt-archives
+          cp /var/cache/apt/archives/*.deb ~/.cache/apt-archives/
+          echo "found=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Save apt packages
+      if: ${{ !cancelled() && steps.apt-collect.outputs.found == 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/apt-archives
+        key: ${{ steps.apt-prepare.outputs.key }}
 
     # Retries on CI turn a test that fails and then passes into a green job; list those tests.
     # Only reports, never fails the job.
