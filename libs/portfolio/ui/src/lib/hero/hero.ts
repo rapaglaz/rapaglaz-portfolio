@@ -26,6 +26,8 @@ const ATOM_POOL_SIZE = 40;
 // The walkers start one by one 3-3.5 s after the grid has faded in, when the first bright dots shine
 const ATOM_START_DELAY_MS = 3000;
 const ATOM_START_STAGGER_MS = 85;
+// Small screens keep only the grid and the twinkle, because the walkers crowd the narrow field there
+const STATIC_FIELD_QUERY = '(prefers-reduced-motion: reduce), (max-width: 767px)';
 
 const TWINKLE_DOTS = createTwinkleDots(
   TWINKLE_DOT_COUNT,
@@ -39,7 +41,7 @@ const TWINKLE_DOTS = createTwinkleDots(
  * The background starts in three steps: the grid fades in (CSS), the bright dots start one by one
  * (CSS, seeded delays), then `AtomField` starts the walkers. The walkers run only in the browser
  * and pause while `inView` is false or the tab is hidden; with reduced motion the background
- * stays static.
+ * stays static, and below 768px only the grid and the bright dots run.
  */
 @Component({
   selector: 'app-hero',
@@ -101,17 +103,17 @@ export class Hero {
     onVisibilityChange();
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    const reduceMotion = document.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const onMotionChange = (event: Pick<MediaQueryListEvent, 'matches'>): void => {
+    const staticField = document.defaultView?.matchMedia?.(STATIC_FIELD_QUERY);
+    const onStaticFieldChange = (event: Pick<MediaQueryListEvent, 'matches'>): void => {
       this.field()?.stop();
       this.field.set(event.matches ? undefined : this.createField());
     };
-    onMotionChange({ matches: reduceMotion?.matches ?? false });
-    reduceMotion?.addEventListener?.('change', onMotionChange);
+    onStaticFieldChange({ matches: staticField?.matches ?? false });
+    staticField?.addEventListener?.('change', onStaticFieldChange);
 
     this.destroyRef.onDestroy(() => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      reduceMotion?.removeEventListener?.('change', onMotionChange);
+      staticField?.removeEventListener?.('change', onStaticFieldChange);
       this.field()?.stop();
     });
   }

@@ -167,10 +167,18 @@ describe('Hero', () => {
       }
     });
 
-    it('does not start the walkers when the user prefers reduced motion', () => {
+    it('does not start the walkers when the user prefers reduced motion or the screen is small', () => {
       renderWithMotion(true);
 
       expect(animate).not.toHaveBeenCalled();
+    });
+
+    it('asks for reduced motion and for screens below 768px in one media query', () => {
+      renderWithMotion(false);
+
+      expect(window.matchMedia).toHaveBeenCalledWith(
+        '(prefers-reduced-motion: reduce), (max-width: 767px)',
+      );
     });
 
     it('pauses the walkers and the twinkle while the page reports the hero as not in view', () => {
@@ -207,7 +215,7 @@ describe('Hero', () => {
       expect(dotsOf(element)?.classList.contains('hero-dots-paused')).toBe(true);
     });
 
-    it('stops the walkers when reduced motion is turned on and starts them again when it is off', () => {
+    it('stops the walkers when the media query starts to match and starts them again when it stops', () => {
       const start = vi.spyOn(AtomField.prototype, 'start');
       const stop = vi.spyOn(AtomField.prototype, 'stop');
       renderWithMotion(false);

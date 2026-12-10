@@ -197,7 +197,8 @@ test.describe('Scroll-driven motion', () => {
     expect(colors.curtain).toMatch(/^rgb\(/);
   });
 
-  test('pauses the hero background while the hero is out of sight', async ({ page }) => {
+  test('pauses the hero background while the hero is out of sight', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'the walkers run only from 768px');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await visitPortfolio(page, '/en');
     const motion = (): Promise<{ trailsRunning: number; twinklePaused: number }> =>
@@ -229,5 +230,35 @@ test.describe('Scroll-driven motion', () => {
     await scrollTo('top');
     await expect.poll(async () => (await motion()).trailsRunning).toBeGreaterThan(0);
     expect((await motion()).twinklePaused).toBe(0);
+  });
+
+  test('runs the walkers only from 768px and keeps the twinkle on small screens', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visitPortfolio(page, '/en');
+    const motion = (): Promise<{ trailAnimations: number; twinkleRunning: number }> =>
+      page.evaluate(() => {
+        const trails = [...document.querySelectorAll('.hero-trail')].flatMap(trail =>
+          trail.getAnimations(),
+        );
+        const dots = [...document.querySelectorAll('.hero-dot')];
+        return {
+          trailAnimations: trails.length,
+          twinkleRunning: dots.filter(dot => getComputedStyle(dot).animationPlayState === 'running')
+            .length,
+        };
+      });
+
+    // The field starts 3 s after the switch, because the grid fade-in has already ended
+    await page.setViewportSize({ width: 800, height: 844 });
+    await expect
+      .poll(async () => (await motion()).trailAnimations, { timeout: 10_000 })
+      .toBeGreaterThan(0);
+
+    // stop() cancels every animation at once, so no wait is needed for the small screen
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(motion).toEqual({ trailAnimations: 0, twinkleRunning: 36 });
   });
 });
