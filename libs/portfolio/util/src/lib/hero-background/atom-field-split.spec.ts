@@ -141,4 +141,44 @@ describe('AtomField split', () => {
     // Third hops run at 0.65 * 0.65 of the first one
     expect(Math.min(...durations)).toBeLessThan(1300 * 0.65 * 0.65 + 1);
   });
+
+  it('fades every fragment out on its last hop, without a tail that stops on a dot', async () => {
+    let retracted = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const field = new AtomField(createContainer(), createRandom(seed), {
+        ...STEADY,
+        ...splitting,
+        splitCooldownMs: Number.POSITIVE_INFINITY,
+      });
+      const animate = vi.spyOn(Element.prototype, 'animate');
+      field.start();
+      for (let index = 0; index < 20; index++) {
+        await step();
+      }
+      field.stop();
+      const fragmentCalls = animate.mock.calls
+        .map(([frames, options]) => ({
+          frames: frames as Keyframe[],
+          options: options as KeyframeAnimationOptions,
+        }))
+        .filter(call => Number(call.options.duration) < 1600);
+      const draws = fragmentCalls.filter(call => call.frames.some(frame => frame.offset === 0.3));
+      const fades = draws.filter(
+        call => call.frames.at(-1)?.['opacity'] === 0 && call.options.easing === 'ease-in',
+      );
+      const tails = fragmentCalls.filter(call =>
+        String(call.frames[0]['transform']).startsWith('translate'),
+      );
+      animate.mockRestore();
+      if (draws.length === 0) {
+        continue;
+      }
+      // One fading hop per fragment; every earlier hop keeps its tail
+      expect(fades.length).toBeGreaterThanOrEqual(2);
+      expect(fades.length).toBeLessThanOrEqual(3);
+      expect(tails).toHaveLength(draws.length - fades.length);
+      retracted += tails.length;
+    }
+    expect(retracted).toBeGreaterThan(0);
+  });
 });

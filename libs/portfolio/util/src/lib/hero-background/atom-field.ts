@@ -48,6 +48,7 @@ const DEFAULT_GAP_PX = 22;
 const MIN_WALKERS = 4;
 const LINES_PER_WALKER = 2;
 const EASING = 'cubic-bezier(0.37, 0, 0.63, 1)';
+const FADE_EASING = 'ease-in';
 const FRAGMENT_SPEED_UP = 0.65;
 const SPLIT_FLASH_SCALE = 3.4;
 
@@ -82,9 +83,10 @@ function aborted(): DOMException {
  *   luck alone. The hop is cut at the hit.
  * - `split()` ends the walker at the hit, and the walker it hit after its current hop. Up to 3
  *   fragments leave one after another in the other directions: brighter trails, no lit dots,
- *   1-3 hops, each hop faster (`speedUp`). The split dot fades only after its flash, because
- *   `dim()` would cancel the flash. Fragments never split, so there is no chain reaction; splits
- *   may overlap after the cooldown, as long as the trail pool has room.
+ *   1-3 hops, each hop faster (`speedUp`). The last hop of a fragment fades out on the way and
+ *   leaves no line to hit, so the fragment does not stop on a dot. The split dot fades only after
+ *   its flash, because `dim()` would cancel the flash. Fragments never split, so there is no chain
+ *   reaction; splits may overlap after the cooldown, as long as the trail pool has room.
  * - All elements come from fixed pools that the template renders, so the field never adds DOM.
  * - Only `transform` and `opacity` are animated, so the compositor runs the field. `pause()`
  *   holds every animation and the clock of the lines (`clock()`), and the walkers wait on
@@ -279,7 +281,7 @@ export class AtomField {
     // The hop ends where it hits a line, so the split happens right on that line
     const { target, hit } = planHop(walker, this.world(walker), this.random);
     walker.next = undefined;
-    await this.hop(walker, target);
+    await this.hop(walker, target, walker.generation === 1 && walker.hopsLeft === 1);
     walker.hopsLeft--;
     walker.duration *= walker.speedUp;
     // Another split may have started during the hop, so the rules are checked again
@@ -304,11 +306,14 @@ export class AtomField {
     };
   }
 
-  private async hop(walker: Walker, target: Cell): Promise<void> {
+  private async hop(walker: Walker, target: Cell, fades = false): Promise<void> {
     const jump = { x: target.x - walker.cell.x, y: target.y - walker.cell.y };
     const trail = this.trails.acquire();
     if (trail) {
-      this.remember(walker, target);
+      // The hit test expects a tail that follows the head, and a fading trail has none
+      if (!fades) {
+        this.remember(walker, target);
+      }
       trail.classList.toggle('hero-trail-fragment', walker.generation === 1);
       const segment = trailSegment(walker.cell, target, this.gapPx);
       trail.style.translate = `${segment.x}px ${segment.y}px`;
@@ -321,12 +326,16 @@ export class AtomField {
         [
           { transform: `scale${segment.axis}(0)`, opacity: 0 },
           { opacity: walker.peak, offset: 0.3 },
-          { transform: `scale${segment.axis}(1)`, opacity: walker.peak },
+          { transform: `scale${segment.axis}(1)`, opacity: fades ? 0 : walker.peak },
         ],
-        { duration: walker.duration, easing: EASING, fill: 'forwards' },
+        { duration: walker.duration, easing: fades ? FADE_EASING : EASING, fill: 'forwards' },
       );
       await draw.finished;
-      this.retract(trail, segment, walker);
+      if (fades) {
+        this.trails.release(trail);
+      } else {
+        this.retract(trail, segment, walker);
+      }
     } else {
       await this.delay(walker.duration);
     }

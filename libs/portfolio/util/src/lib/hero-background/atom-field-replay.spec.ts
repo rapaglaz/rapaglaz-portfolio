@@ -78,9 +78,9 @@ describe('AtomField replay', () => {
   }
 
   it.each([
-    [14, { calls: 1225, flashes: 7, sum: '7510ff87' }],
-    [21, { calls: 1256, flashes: 6, sum: '3864309' }],
-    [33, { calls: 1259, flashes: 5, sum: '7f2b538c' }],
+    [14, { calls: 1204, flashes: 7, sum: 'f4788ffa' }],
+    [21, { calls: 1238, flashes: 6, sum: 'd6b82c48' }],
+    [33, { calls: 1244, flashes: 5, sum: 'b7b4fffe' }],
   ])('replays the same animations for seed %i', async (seed, expected) => {
     expect(await replay(seed)).toEqual(expected);
   });
