@@ -13,9 +13,13 @@ import {
   viewChild,
 } from '@angular/core';
 import { TranslocoModule } from '@jsverse/transloco';
+import {
+  AtomField,
+  createRandom,
+  createTwinkleDots,
+  randomPointInMask,
+} from '@rapaglaz/portfolio/util/hero-background';
 import { Badge } from '@rapaglaz/shared/ui';
-import { AtomField } from './hero-atoms';
-import { createRandom, createTwinkleDots, randomPointInMask } from './hero-dots';
 
 const TWINKLE_DOT_COUNT = 36;
 // The bright dots start at random within 4 s after the grid fade-in

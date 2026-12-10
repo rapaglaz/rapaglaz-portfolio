@@ -26,7 +26,8 @@ libs/
 │   ├── feature/              # @rapaglaz/portfolio/feature: PortfolioPage (lazy-loaded by the router), skills and certifications content
 │   ├── layout/               # @rapaglaz/portfolio/layout: Portfolio (the shell), navbar, language switcher, footer
 │   ├── ui/                   # @rapaglaz/portfolio/ui: hero, about, certifications, skills, languages, contact (inputs only)
-│   └── util/                 # @rapaglaz/portfolio/util: contact links, email opener, CV file name
+│   └── util/                 # @rapaglaz/portfolio/util: contact links, email opener, CV file name;
+│                             # /hero-background: the animated background of the hero (AtomField, twinkle)
 └── shared/
     ├── data-access/          # @rapaglaz/shared/data-access: protected download with Turnstile, feature flag, API URLs
     ├── ui/                   # @rapaglaz/shared/ui: badge, section wrapper with scroll reveal, toast

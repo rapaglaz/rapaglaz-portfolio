@@ -1,24 +1,18 @@
+import { walkersForArea, type Bounds, type Cell } from './grid';
+import { anyHit, hitOwners, lineHits, sparkHits, type Line } from './hits';
 import {
-  coversAt,
-  firstHit,
-  fragmentJumps,
-  isInside,
-  nextCell,
-  randomCellInside,
-  randomGait,
-  seekHit,
-  walkersForArea,
-  type Bounds,
-  type Cell,
-  type Gait,
-  type Line,
-} from './hero-dots';
-import { Pool } from './hero-pool';
-import { readSparks } from './hero-sparks';
-import { trailSegment, type TrailSegment } from './hero-trail-segment';
-
-// Inclusive range from which a value is drawn at random
-export type Range = readonly [min: number, max: number];
+  between,
+  keepLast,
+  planFragments,
+  planHop,
+  planWalker,
+  type Range,
+  type WalkerState,
+  type World,
+} from './plan';
+import { Pool } from './pool';
+import { readSparks } from './sparks';
+import { trailSegment, type TrailSegment } from './trail-segment';
 
 export type AtomFieldOptions = {
   maxWalkers: number;
@@ -32,17 +26,10 @@ export type AtomFieldOptions = {
   now: () => number;
 };
 
-type Walker = {
-  cell: Cell;
-  next?: Cell;
-  lastJump?: Cell;
-  // Only generation 0 can split an atom, so fragments never start a chain reaction
-  generation: 0 | 1;
+type Walker = WalkerState & {
   hopsLeft: number;
-  duration: number;
   speedUp: number;
   peak: number;
-  gait: Gait;
   dot: Element | null;
 };
 
@@ -59,13 +46,9 @@ const DEFAULT_OPTIONS: AtomFieldOptions = {
 
 const DEFAULT_GAP_PX = 22;
 const MIN_WALKERS = 4;
-const SEEK_CHANCE = 0.3;
 const LINES_PER_WALKER = 2;
 const EASING = 'cubic-bezier(0.37, 0, 0.63, 1)';
-const FRAGMENT_HOPS: Range = [1, 3];
-const FRAGMENT_DURATION_MS: Range = [1000, 1300];
 const FRAGMENT_SPEED_UP = 0.65;
-const FRAGMENT_START_SPREAD_MS = 250;
 const SPLIT_FLASH_SCALE = 3.4;
 
 function cancelOthers(element: Element, keep: Animation): void {
@@ -93,10 +76,10 @@ function aborted(): DOMException {
  *   the count.
  * - `hop()` draws a trail to the next dot; its tail follows while the next trail is drawn. A
  *   walker keeps its last two lines, because the tail of the older one can still be visible.
- * - `findHit()` looks for a collision before each hop: the visible line of another walker or a
- *   bright twinkling dot on the way (`firstHit()`). In some hops (`SEEK_CHANCE`) the walker also
- *   turns toward a hit within reach (`seekHit()`), so collisions do not depend on luck alone.
- *   The hop is cut at the hit.
+ * - `planHop()` (plan.ts) plans each hop from a snapshot of the field (`world()`) and looks
+ *   for a collision: the visible line of another walker or a bright twinkling dot on the way. In
+ *   some hops the walker also turns toward a hit within reach, so collisions do not depend on
+ *   luck alone. The hop is cut at the hit.
  * - `split()` ends the walker at the hit, and the walker it hit after its current hop. Up to 3
  *   fragments leave one after another in the other directions: brighter trails, no lit dots,
  *   1-3 hops, each hop faster (`speedUp`). The split dot fades only after its flash, because
@@ -119,7 +102,7 @@ export class AtomField {
   private resumeWaiters: (() => void)[] = [];
   private lastSplitAt = Number.NEGATIVE_INFINITY;
   private activeWalkers = 0;
-  private readonly lines = new Map<Walker, Line[]>();
+  private readonly lines = new Map<Walker, readonly Line[]>();
   private pausedAt = 0;
   private pausedTotalMs = 0;
 
@@ -240,22 +223,8 @@ export class AtomField {
 
   // The cell is chosen after the wait, so a resize during the wait moves the start too
   private newWalker(): Walker {
-    return {
-      cell: randomCellInside(this.bounds(), this.random),
-      generation: 0,
-      hopsLeft: this.between(this.options.lifespanHops, true),
-      duration: 1600 + this.random() * 600,
-      speedUp: 1,
-      peak: 1,
-      gait: randomGait(this.random),
-      dot: null,
-    };
-  }
-
-  private between([min, max]: Range, whole = false): number {
-    return whole
-      ? min + Math.floor(this.random() * (max - min + 1))
-      : min + this.random() * (max - min);
+    const { hops, ...walker } = planWalker(this.bounds(), this.options.lifespanHops, this.random);
+    return { ...walker, hopsLeft: hops, speedUp: 1, peak: 1, dot: null };
   }
 
   /*
@@ -282,7 +251,7 @@ export class AtomField {
       await this.run(this.newWalker());
     }
     if (!this.stopped) {
-      void this.live(slot, this.between(this.options.respawnDelayMs));
+      void this.live(slot, between(this.options.respawnDelayMs, this.random));
     }
   }
 
@@ -307,13 +276,10 @@ export class AtomField {
     if (this.stopped || walker.hopsLeft <= 0) {
       return;
     }
-    const planned =
-      walker.next ??
-      nextCell(walker.cell, walker.lastJump, this.bounds(), this.random, walker.gait);
-    walker.next = undefined;
     // The hop ends where it hits a line, so the split happens right on that line
-    const hit = this.findHit(walker, planned);
-    await this.hop(walker, hit ?? planned);
+    const { target, hit } = planHop(walker, this.world(walker), this.random);
+    walker.next = undefined;
+    await this.hop(walker, target);
     walker.hopsLeft--;
     walker.duration *= walker.speedUp;
     // Another split may have started during the hop, so the rules are checked again
@@ -323,22 +289,19 @@ export class AtomField {
     await this.walk(walker);
   }
 
-  private findHit(walker: Walker, target: Cell): Cell | undefined {
-    if (walker.generation !== 0 || this.options.splitChance <= 0 || !this.canSplit()) {
-      return undefined;
-    }
-    const others = [...this.lines].flatMap(([other, lines]) => (other === walker ? [] : lines));
-    const timing = { startMs: this.clock(), durationMs: walker.duration };
-    const sparks = readSparks(this.container, this.gapPx, timing.startMs);
-    const hit =
-      firstHit(walker.cell, target, timing.startMs, timing.durationMs, others, sparks) ??
-      (this.random() < SEEK_CHANCE
-        ? seekHit(walker.cell, walker.lastJump, this.bounds(), this.random, timing, {
-            lines: others,
-            sparks,
-          })
-        : undefined);
-    return hit && this.random() < this.options.splitChance ? hit : undefined;
+  private world(walker: Walker): World {
+    const nowMs = this.clock();
+    return {
+      nowMs,
+      bounds: this.bounds(),
+      canSplit: this.canSplit(),
+      splitChance: this.options.splitChance,
+      hits: () =>
+        anyHit(
+          lineHits(this.lines, walker),
+          sparkHits(readSparks(this.container, this.gapPx, nowMs)),
+        ),
+    };
   }
 
   private async hop(walker: Walker, target: Cell): Promise<void> {
@@ -378,13 +341,15 @@ export class AtomField {
 
   private remember(walker: Walker, target: Cell): void {
     const lines = this.lines.get(walker);
-    lines?.push({
-      from: walker.cell,
-      to: target,
-      startMs: this.clock(),
-      durationMs: walker.duration,
-    });
-    lines?.splice(0, Math.max(0, lines.length - LINES_PER_WALKER));
+    if (lines) {
+      const line = {
+        from: walker.cell,
+        to: target,
+        startMs: this.clock(),
+        durationMs: walker.duration,
+      };
+      this.lines.set(walker, keepLast(lines, line, LINES_PER_WALKER));
+    }
   }
 
   // The tail follows the head with the same duration, so the visible snake keeps its length
@@ -437,19 +402,14 @@ export class AtomField {
   }
 
   private split(walker: Walker): void {
-    const bounds = this.bounds();
-    const jumps = fragmentJumps(this.random, walker.lastJump).filter(jump =>
-      isInside({ x: walker.cell.x + jump.x, y: walker.cell.y + jump.y }, bounds),
-    );
-    if (jumps.length < 2) {
+    const fragments = planFragments(walker.cell, walker.lastJump, this.bounds(), this.random);
+    if (fragments.length === 0) {
       return;
     }
     this.lastSplitAt = this.options.now();
     walker.hopsLeft = 0;
-    for (const [other, lines] of this.lines) {
-      if (other !== walker && lines.some(line => coversAt(line, walker.cell, this.clock()))) {
-        other.hopsLeft = 0;
-      }
+    for (const other of hitOwners(this.lines, walker.cell, this.clock(), walker)) {
+      other.hopsLeft = 0;
     }
     const dot = walker.dot;
     walker.dot = null;
@@ -467,24 +427,24 @@ export class AtomField {
       flash.finished.then(() => this.dim(dot), ignoreCancel);
     }
 
-    for (const jump of jumps) {
-      void this.runFragment({
+    for (const { next, hops, durationMs, gait, startDelayMs } of fragments) {
+      void this.runFragment(startDelayMs, {
         cell: { ...walker.cell },
-        next: { x: walker.cell.x + jump.x, y: walker.cell.y + jump.y },
+        next,
         generation: 1,
-        hopsLeft: this.between(FRAGMENT_HOPS, true),
-        duration: this.between(FRAGMENT_DURATION_MS),
+        hopsLeft: hops,
+        duration: durationMs,
         speedUp: FRAGMENT_SPEED_UP,
         peak: 1,
-        gait: randomGait(this.random),
+        gait,
         dot: null,
       });
     }
   }
 
-  private async runFragment(fragment: Walker): Promise<void> {
+  private async runFragment(delayMs: number, fragment: Walker): Promise<void> {
     try {
-      await this.delay(this.random() * FRAGMENT_START_SPREAD_MS);
+      await this.delay(delayMs);
     } catch {
       return;
     }

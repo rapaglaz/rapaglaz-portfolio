@@ -4,7 +4,7 @@
   min-height: 100svh;
   padding-top: var(--navbar-height, 7rem);
   padding-bottom: 1rem;
-  /* Shared by the grid, the twinkling dots and hero-atoms.ts, so that all stay on the same cells */
+  /* Shared by the grid, the twinkling dots and AtomField, so that all stay on the same cells */
   --hero-dot-gap: 22px;
   /* The grid fade-in; the bright dots count their start delay from its end */
   --hero-grid-delay: 1s;
@@ -61,7 +61,7 @@
   top: round(down, var(--dot-y), var(--hero-dot-gap));
 }
 
-/* hero-atoms.ts positions the dot with translate, so the move costs no layout */
+/* AtomField positions the dot with translate, so the move costs no layout */
 .hero-atom-dot {
   left: 0;
   top: 0;
@@ -74,7 +74,7 @@
   filter: blur(0.6px);
 }
 
-/* hero-atoms.ts places, sizes and animates every trail; it is invisible while it waits in the pool */
+/* AtomField places, sizes and animates every trail; it is invisible while it waits in the pool */
 .hero-trail {
   position: absolute;
   left: 0;

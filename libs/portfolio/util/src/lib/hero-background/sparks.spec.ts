@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readSparks } from './hero-sparks';
+import { readSparks } from './sparks';
 
 function twinkleDot(left: number, top: number, timing: Partial<ComputedEffectTiming>): HTMLElement {
   const dot = document.createElement('span');

@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AtomField } from '@rapaglaz/portfolio/util/hero-background';
 import { provideTranslocoTesting } from '@rapaglaz/shared/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hero } from './hero';
-import { AtomField } from './hero-atoms';
 
 describe('Hero', () => {
   let fixture: ComponentFixture<Hero>;

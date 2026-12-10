@@ -1,4 +1,4 @@
-import type { Cell } from './hero-dots';
+import type { Cell } from './grid';
 
 const TRAIL_WIDTH_PX = 1;
 

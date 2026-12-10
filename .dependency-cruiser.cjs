@@ -2,6 +2,10 @@
 // by @nx/enforce-module-boundaries (eslint.module-boundaries.mjs). See docs/DEPENDENCY_BOUNDARIES.md.
 const path = require('node:path');
 
+const HERO_BACKGROUND_CORE =
+  '^libs/portfolio/util/src/lib/hero-background/(grid|twinkle|hits|plan|trail-segment)\\.ts$';
+const TEST_HELPERS = ['^libs/shared/testing/', '\\.fixture\\.ts$', '/fake-animations\\.ts$'];
+
 module.exports = {
   forbidden: [
     {
@@ -42,6 +46,14 @@ module.exports = {
       },
     },
     {
+      name: 'hero-background-core-is-pure',
+      comment:
+        'The pure core of the hero background imports only other core files, so it stays free of DOM, animations and pools.',
+      severity: 'error',
+      from: { path: HERO_BACKGROUND_CORE },
+      to: { pathNot: HERO_BACKGROUND_CORE },
+    },
+    {
       name: 'portfolio-ui-in-feature-only',
       comment:
         'The section barrel re-exports every section; imported outside the lazy-loaded page, it pulls all sections into the initial bundle.',
@@ -54,13 +66,14 @@ module.exports = {
     },
     {
       name: 'no-production-to-testing',
-      comment: 'Only spec files and other testing helpers may import the testing library.',
+      comment:
+        'Only spec files and other test helpers may import test helpers: the testing library, fixtures and the animations fake.',
       severity: 'error',
       from: {
         path: '^(apps/rapaglaz-portfolio/src/app|libs)/',
-        pathNot: ['\\.spec\\.ts$', '^libs/shared/testing/'],
+        pathNot: ['\\.spec\\.ts$', ...TEST_HELPERS],
       },
-      to: { path: '^libs/shared/testing/' },
+      to: { path: TEST_HELPERS },
     },
     {
       name: 'no-production-to-specs',

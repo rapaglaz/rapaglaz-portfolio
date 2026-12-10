@@ -53,7 +53,13 @@ but layer violations through type-only imports are not reported either.
 - `portfolio-ui-in-feature-only`: only the page imports the section barrel. An import in the shell
   would put every section into the initial bundle.
 - `content-is-independent`: the page content imports nothing at runtime.
-- `no-production-to-testing`, `no-production-to-specs`: production code imports no test code.
+- `hero-background-core-is-pure`: the pure core of the hero background (`grid`, `twinkle`, `hits`,
+  `plan`, `trail-segment`) imports only other core files, never `AtomField`, the pool, the spark
+  reader or test helpers. A new file in `hero-background/` joins the core only by an entry in the
+  rule.
+- `no-production-to-testing`, `no-production-to-specs`: production code imports no test code. Test
+  code is the testing library, `*.fixture.ts` files and the animations fake next to the AtomField
+  specs.
 - `no-orphans` (warning): modules without any incoming or outgoing import. It is not a check for
   unused code.
 
