@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { trailSegment } from './hero-trail-segment';
+import { trailSegment } from './trail-segment';
 
 describe('trailSegment', () => {
   const GAP = 22;

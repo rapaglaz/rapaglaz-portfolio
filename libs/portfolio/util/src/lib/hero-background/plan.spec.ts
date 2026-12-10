@@ -1,14 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_GAIT } from './hero-dots';
-import { lineHits, type Line } from './hero-hits';
-import {
-  keepLast,
-  planFragments,
-  planHop,
-  planWalker,
-  type WalkerState,
-  type World,
-} from './hero-plan';
+import { DEFAULT_GAIT } from './grid';
+import { lineHits, type Line } from './hits';
+import { keepLast, planFragments, planHop, planWalker, type WalkerState, type World } from './plan';
 
 // A horizontal line through (10..14, 5): the head runs 0-1000 ms, the tail 1000-2000 ms
 const line: Line = { from: { x: 10, y: 5 }, to: { x: 14, y: 5 }, startMs: 0, durationMs: 1000 };

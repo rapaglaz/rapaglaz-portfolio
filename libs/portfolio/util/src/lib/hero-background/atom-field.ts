@@ -1,5 +1,5 @@
-import { walkersForArea, type Bounds, type Cell } from './hero-dots';
-import { anyHit, hitOwners, lineHits, sparkHits, type Line } from './hero-hits';
+import { walkersForArea, type Bounds, type Cell } from './grid';
+import { anyHit, hitOwners, lineHits, sparkHits, type Line } from './hits';
 import {
   between,
   keepLast,
@@ -9,10 +9,10 @@ import {
   type Range,
   type WalkerState,
   type World,
-} from './hero-plan';
-import { Pool } from './hero-pool';
-import { readSparks } from './hero-sparks';
-import { trailSegment, type TrailSegment } from './hero-trail-segment';
+} from './plan';
+import { Pool } from './pool';
+import { readSparks } from './sparks';
+import { trailSegment, type TrailSegment } from './trail-segment';
 
 export type AtomFieldOptions = {
   maxWalkers: number;
@@ -76,7 +76,7 @@ function aborted(): DOMException {
  *   the count.
  * - `hop()` draws a trail to the next dot; its tail follows while the next trail is drawn. A
  *   walker keeps its last two lines, because the tail of the older one can still be visible.
- * - `planHop()` (hero-plan.ts) plans each hop from a snapshot of the field (`world()`) and looks
+ * - `planHop()` (plan.ts) plans each hop from a snapshot of the field (`world()`) and looks
  *   for a collision: the visible line of another walker or a bright twinkling dot on the way. In
  *   some hops the walker also turns toward a hit within reach, so collisions do not depend on
  *   luck alone. The hop is cut at the hit.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Bounds } from './hero-dots';
+import type { Bounds } from './grid';
 import {
   anyHit,
   coversAt,
@@ -11,7 +11,7 @@ import {
   sparkWindow,
   type HitTest,
   type Line,
-} from './hero-hits';
+} from './hits';
 
 // A horizontal line through (10..14, 5): the head runs 0-1000 ms, the tail 1000-2000 ms
 const line: Line = { from: { x: 10, y: 5 }, to: { x: 14, y: 5 }, startMs: 0, durationMs: 1000 };

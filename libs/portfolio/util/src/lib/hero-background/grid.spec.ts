@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createRandom,
   fragmentJumps,
   isInside,
   nextCell,
@@ -9,27 +8,15 @@ import {
   walkersForArea,
   type Bounds,
   type Cell,
-} from './hero-dots';
+} from './grid';
+import { createRandom } from './twinkle';
 
 const BOUNDS: Bounds = { cx: 32, cy: 15, rx: 26, ry: 10 };
 
 const chebyshev = (jump: Cell): number => Math.max(Math.abs(jump.x), Math.abs(jump.y));
 const isAlongGrid = (jump: Cell): boolean => (jump.x === 0) !== (jump.y === 0);
 
-describe('hero dots', () => {
-  it('produces the same sequence for the same seed', () => {
-    const first = createRandom(7);
-    const second = createRandom(7);
-
-    const values = Array.from({ length: 5 }, () => first());
-
-    expect(Array.from({ length: 5 }, () => second())).toEqual(values);
-    for (const value of values) {
-      expect(value).toBeGreaterThanOrEqual(0);
-      expect(value).toBeLessThan(1);
-    }
-  });
-
+describe('grid', () => {
   it('treats empty bounds as having no cell inside', () => {
     expect(isInside({ x: 0, y: 0 }, { cx: 0, cy: 0, rx: 0, ry: 0 })).toBe(false);
     expect(isInside({ x: 31, y: 14 }, BOUNDS)).toBe(true);

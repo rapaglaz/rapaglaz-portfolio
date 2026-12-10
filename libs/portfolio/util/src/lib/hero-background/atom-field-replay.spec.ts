@@ -1,8 +1,8 @@
-import { installFakeAnimations, type FakeAnimations } from '@rapaglaz/shared/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AtomField } from './hero-atoms';
-import { createContainer } from './hero-atoms.fixture';
-import { createRandom } from './hero-dots';
+import { AtomField } from './atom-field';
+import { createContainer } from './atom-field.fixture';
+import { installFakeAnimations, type FakeAnimations } from './fake-animations';
+import { createRandom } from './twinkle';
 
 let animations: FakeAnimations;
 

@@ -1,22 +1,14 @@
 /*
- * Pure helpers of the hero background, without DOM, so the rules are testable on their own.
+ * Walk rules of the hero walkers on the dot grid, without DOM, so they are testable on their own.
  *
- * - `createRandom()`: seeded random, so the prerendered HTML and the client render the same dots.
- * - `createTwinkleDots()`, `randomPointInMask()`: places and timing of the bright dots.
  * - `nextCell()`, `randomGait()`, `fragmentJumps()`: the walk rules of `AtomField`; collisions
- *   are in `hero-hits.ts`.
+ *   are in `hits.ts`.
  * - `walkersForArea()`: how many walkers the visible area holds. Collisions need pairs, so their
  *   rate grows with the square of the count and falls with the area; a count that grows with the
  *   square root of the area keeps a similar rhythm on a phone and on a wide screen.
  *
  * Positions are in grid cells; `AtomField` turns them into pixels with `--hero-dot-gap`.
  */
-export type TwinkleDot = {
-  x: string;
-  y: string;
-  delay: string;
-  duration: string;
-};
 
 // A grid cell or a jump between cells, in whole cells
 export type Cell = {
@@ -50,43 +42,6 @@ export const DIRECTIONS: readonly Cell[] = [
   { x: 0, y: 1 },
   { x: 0, y: -1 },
 ];
-
-// Seeded so that the prerendered HTML and the hydrated client produce the same dots
-export function createRandom(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-// A point inside the visible part of the background mask (ellipse 55% 42% at 50% 42%)
-export function randomPointInMask(random: () => number): Pick<TwinkleDot, 'x' | 'y'> {
-  const radius = 0.85 * Math.sqrt(random());
-  const angle = 2 * Math.PI * random();
-  return {
-    x: `${(50 + radius * 55 * Math.cos(angle)).toFixed(1)}%`,
-    y: `${(42 + radius * 42 * Math.sin(angle)).toFixed(1)}%`,
-  };
-}
-
-// The delay counts from the end of the grid fade-in, so the dots light up one by one on a calm grid
-export function createTwinkleDots(
-  count: number,
-  random: () => number,
-  startSpreadS: number,
-): TwinkleDot[] {
-  return Array.from({ length: count }, () => {
-    const duration = 6 + random() * 6;
-    return {
-      ...randomPointInMask(random),
-      delay: `${(random() * startSpreadS).toFixed(1)}s`,
-      duration: `${duration.toFixed(1)}s`,
-    };
-  });
-}
 
 export function isInside(cell: Cell, bounds: Bounds): boolean {
   if (bounds.rx <= 0 || bounds.ry <= 0) {

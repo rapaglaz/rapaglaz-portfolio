@@ -1,4 +1,4 @@
-import { DIRECTIONS, isInside, isReverse, type Bounds, type Cell } from './hero-dots';
+import { DIRECTIONS, isInside, isReverse, type Bounds, type Cell } from './grid';
 
 /*
  * Collisions of the hero walkers, without DOM. A `HitTest` says whether a cell is hit at a time;

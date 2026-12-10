@@ -1,4 +1,4 @@
-import { sparkWindow, type Spark } from './hero-hits';
+import { sparkWindow, type Spark } from './hits';
 
 /*
  * Where the twinkling dots are and when they shine, read from their CSS animations. The progress

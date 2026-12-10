@@ -7,8 +7,8 @@ import {
   type Bounds,
   type Cell,
   type Gait,
-} from './hero-dots';
-import { firstHit, seekHit, type HitTest } from './hero-hits';
+} from './grid';
+import { firstHit, seekHit, type HitTest } from './hits';
 
 /*
  * Planning of the walk, without DOM, so the rules of `AtomField` can be tested and simulated on
