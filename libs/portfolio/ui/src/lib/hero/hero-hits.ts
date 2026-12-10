@@ -79,14 +79,13 @@ export function sparkWindow(
 }
 
 export function lineHits<K>(linesByOwner: ReadonlyMap<K, readonly Line[]>, except?: K): HitTest {
-  return (cell, timeMs) => {
-    for (const [owner, lines] of linesByOwner) {
-      if (owner !== except && lines.some(line => coversAt(line, cell, timeMs))) {
-        return true;
-      }
+  const lines: Line[] = [];
+  for (const [owner, ownLines] of linesByOwner) {
+    if (owner !== except) {
+      lines.push(...ownLines);
     }
-    return false;
-  };
+  }
+  return (cell, timeMs) => lines.some(line => coversAt(line, cell, timeMs));
 }
 
 export function hitOwners<K>(
