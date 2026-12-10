@@ -1,18 +1,15 @@
 import {
-  coversAt,
-  firstHit,
   fragmentJumps,
   isInside,
   nextCell,
   randomCellInside,
   randomGait,
-  seekHit,
   walkersForArea,
   type Bounds,
   type Cell,
   type Gait,
-  type Line,
 } from './hero-dots';
+import { anyHit, firstHit, hitOwners, lineHits, seekHit, sparkHits, type Line } from './hero-hits';
 import { Pool } from './hero-pool';
 import { readSparks } from './hero-sparks';
 import { trailSegment, type TrailSegment } from './hero-trail-segment';
@@ -327,16 +324,16 @@ export class AtomField {
     if (walker.generation !== 0 || this.options.splitChance <= 0 || !this.canSplit()) {
       return undefined;
     }
-    const others = [...this.lines].flatMap(([other, lines]) => (other === walker ? [] : lines));
-    const timing = { startMs: this.clock(), durationMs: walker.duration };
-    const sparks = readSparks(this.container, this.gapPx, timing.startMs);
+    const startMs = this.clock();
+    const arrivalMs = startMs + walker.duration;
+    const hits = anyHit(
+      lineHits(this.lines, walker),
+      sparkHits(readSparks(this.container, this.gapPx, startMs)),
+    );
     const hit =
-      firstHit(walker.cell, target, timing.startMs, timing.durationMs, others, sparks) ??
+      firstHit(walker.cell, target, arrivalMs, hits) ??
       (this.random() < SEEK_CHANCE
-        ? seekHit(walker.cell, walker.lastJump, this.bounds(), this.random, timing, {
-            lines: others,
-            sparks,
-          })
+        ? seekHit(walker.cell, walker.lastJump, this.bounds(), arrivalMs, hits, this.random)
         : undefined);
     return hit && this.random() < this.options.splitChance ? hit : undefined;
   }
@@ -446,10 +443,8 @@ export class AtomField {
     }
     this.lastSplitAt = this.options.now();
     walker.hopsLeft = 0;
-    for (const [other, lines] of this.lines) {
-      if (other !== walker && lines.some(line => coversAt(line, walker.cell, this.clock()))) {
-        other.hopsLeft = 0;
-      }
+    for (const other of hitOwners(this.lines, walker.cell, this.clock(), walker)) {
+      other.hopsLeft = 0;
     }
     const dot = walker.dot;
     walker.dot = null;
