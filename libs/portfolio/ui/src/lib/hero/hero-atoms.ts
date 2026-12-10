@@ -1,15 +1,14 @@
 import {
   fragmentJumps,
   isInside,
-  nextCell,
   randomCellInside,
   randomGait,
   walkersForArea,
   type Bounds,
   type Cell,
-  type Gait,
 } from './hero-dots';
-import { anyHit, firstHit, hitOwners, lineHits, seekHit, sparkHits, type Line } from './hero-hits';
+import { anyHit, hitOwners, lineHits, sparkHits, type Line } from './hero-hits';
+import { planHop, type WalkerState, type World } from './hero-plan';
 import { Pool } from './hero-pool';
 import { readSparks } from './hero-sparks';
 import { trailSegment, type TrailSegment } from './hero-trail-segment';
@@ -29,17 +28,10 @@ export type AtomFieldOptions = {
   now: () => number;
 };
 
-type Walker = {
-  cell: Cell;
-  next?: Cell;
-  lastJump?: Cell;
-  // Only generation 0 can split an atom, so fragments never start a chain reaction
-  generation: 0 | 1;
+type Walker = WalkerState & {
   hopsLeft: number;
-  duration: number;
   speedUp: number;
   peak: number;
-  gait: Gait;
   dot: Element | null;
 };
 
@@ -56,7 +48,6 @@ const DEFAULT_OPTIONS: AtomFieldOptions = {
 
 const DEFAULT_GAP_PX = 22;
 const MIN_WALKERS = 4;
-const SEEK_CHANCE = 0.3;
 const LINES_PER_WALKER = 2;
 const EASING = 'cubic-bezier(0.37, 0, 0.63, 1)';
 const FRAGMENT_HOPS: Range = [1, 3];
@@ -90,10 +81,10 @@ function aborted(): DOMException {
  *   the count.
  * - `hop()` draws a trail to the next dot; its tail follows while the next trail is drawn. A
  *   walker keeps its last two lines, because the tail of the older one can still be visible.
- * - `findHit()` looks for a collision before each hop: the visible line of another walker or a
- *   bright twinkling dot on the way (`firstHit()`). In some hops (`SEEK_CHANCE`) the walker also
- *   turns toward a hit within reach (`seekHit()`), so collisions do not depend on luck alone.
- *   The hop is cut at the hit.
+ * - `planHop()` (hero-plan.ts) plans each hop from a snapshot of the field (`world()`) and looks
+ *   for a collision: the visible line of another walker or a bright twinkling dot on the way. In
+ *   some hops the walker also turns toward a hit within reach, so collisions do not depend on
+ *   luck alone. The hop is cut at the hit.
  * - `split()` ends the walker at the hit, and the walker it hit after its current hop. Up to 3
  *   fragments leave one after another in the other directions: brighter trails, no lit dots,
  *   1-3 hops, each hop faster (`speedUp`). The split dot fades only after its flash, because
@@ -304,13 +295,10 @@ export class AtomField {
     if (this.stopped || walker.hopsLeft <= 0) {
       return;
     }
-    const planned =
-      walker.next ??
-      nextCell(walker.cell, walker.lastJump, this.bounds(), this.random, walker.gait);
-    walker.next = undefined;
     // The hop ends where it hits a line, so the split happens right on that line
-    const hit = this.findHit(walker, planned);
-    await this.hop(walker, hit ?? planned);
+    const { target, hit } = planHop(walker, this.world(walker), this.random);
+    walker.next = undefined;
+    await this.hop(walker, target);
     walker.hopsLeft--;
     walker.duration *= walker.speedUp;
     // Another split may have started during the hop, so the rules are checked again
@@ -320,22 +308,19 @@ export class AtomField {
     await this.walk(walker);
   }
 
-  private findHit(walker: Walker, target: Cell): Cell | undefined {
-    if (walker.generation !== 0 || this.options.splitChance <= 0 || !this.canSplit()) {
-      return undefined;
-    }
-    const startMs = this.clock();
-    const arrivalMs = startMs + walker.duration;
-    const hits = anyHit(
-      lineHits(this.lines, walker),
-      sparkHits(readSparks(this.container, this.gapPx, startMs)),
-    );
-    const hit =
-      firstHit(walker.cell, target, arrivalMs, hits) ??
-      (this.random() < SEEK_CHANCE
-        ? seekHit(walker.cell, walker.lastJump, this.bounds(), arrivalMs, hits, this.random)
-        : undefined);
-    return hit && this.random() < this.options.splitChance ? hit : undefined;
+  private world(walker: Walker): World {
+    const nowMs = this.clock();
+    return {
+      nowMs,
+      bounds: this.bounds(),
+      canSplit: this.canSplit(),
+      splitChance: this.options.splitChance,
+      hits: () =>
+        anyHit(
+          lineHits(this.lines, walker),
+          sparkHits(readSparks(this.container, this.gapPx, nowMs)),
+        ),
+    };
   }
 
   private async hop(walker: Walker, target: Cell): Promise<void> {
