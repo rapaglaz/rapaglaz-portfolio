@@ -104,9 +104,9 @@ describe('planFragments', () => {
       { x: 12, y: 7 },
       { x: 12, y: 3 },
     ]);
-    expect(fragments[0]).toMatchObject({ hops: 1, durationMs: 1000, startDelayMs: 0 });
+    expect(fragments[0]).toMatchObject({ hops: 1, durationMs: 800, startDelayMs: 0 });
     expect(fragments[1].hops).toBe(3);
-    expect(fragments[1].durationMs).toBeCloseTo(1297);
+    expect(fragments[1].durationMs).toBeCloseTo(1037.6);
     expect(fragments[1].startDelayMs).toBeCloseTo(247.5);
   });
 

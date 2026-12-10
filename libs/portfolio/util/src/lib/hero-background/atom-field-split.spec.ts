@@ -122,7 +122,7 @@ describe('AtomField split', () => {
         await step();
       }
       field.stop();
-      // Fragments start with hops of 1000-1300 ms and get faster, walkers take 1600-2200 ms
+      // Fragments start with hops of 800-1040 ms and get faster, walkers take 1600-2200 ms
       const fragmentDraws = animate.mock.calls
         .filter(([frames]) => (frames as Keyframe[]).some(frame => frame.offset === 0.3))
         .map(([, options]) => Number((options as KeyframeAnimationOptions).duration))
@@ -139,7 +139,7 @@ describe('AtomField split', () => {
     expect(Math.max(...splits)).toBeGreaterThan(6);
     expect(Math.max(...splits)).toBeLessThanOrEqual(9);
     // Third hops run at 0.65 * 0.65 of the first one
-    expect(Math.min(...durations)).toBeLessThan(1300 * 0.65 * 0.65 + 1);
+    expect(Math.min(...durations)).toBeLessThan(1040 * 0.65 * 0.65 + 1);
   });
 
   it('fades every fragment out on its last hop, without a tail that stops on a dot', async () => {
