@@ -62,7 +62,7 @@ export type FragmentPlan = {
 
 const SEEK_CHANCE = 0.3;
 const FRAGMENT_HOPS: Range = [1, 3];
-const FRAGMENT_DURATION_MS: Range = [1000, 1300];
+const FRAGMENT_DURATION_MS: Range = [800, 1040];
 const FRAGMENT_START_SPREAD_MS = 250;
 
 export function between([min, max]: Range, random: () => number): number {
