@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAIT } from './hero-dots';
 import { lineHits, type Line } from './hero-hits';
-import { planHop, type WalkerState, type World } from './hero-plan';
+import {
+  keepLast,
+  planFragments,
+  planHop,
+  planWalker,
+  type WalkerState,
+  type World,
+} from './hero-plan';
 
 // A horizontal line through (10..14, 5): the head runs 0-1000 ms, the tail 1000-2000 ms
 const line: Line = { from: { x: 10, y: 5 }, to: { x: 14, y: 5 }, startMs: 0, durationMs: 1000 };
@@ -84,5 +91,59 @@ describe('planHop', () => {
       target: { x: 12, y: 1 },
       hit: false,
     });
+  });
+});
+
+describe('planFragments', () => {
+  it('draws each fragment in full before the next one', () => {
+    // fragmentJumps: skipped direction, then three lengths; then per fragment hops, duration,
+    // gait (3 draws) and start delay
+    const random = draws(
+      ...[0, 0, 0, 0],
+      ...[0, 0, 0, 0, 0, 0],
+      ...[0.99, 0.99, 0, 0, 0, 0.99],
+      ...[0, 0, 0, 0, 0, 0],
+    );
+    const fragments = planFragments({ x: 12, y: 5 }, undefined, world({}).bounds, random);
+
+    expect(fragments.map(fragment => fragment.next)).toEqual([
+      { x: 10, y: 5 },
+      { x: 12, y: 7 },
+      { x: 12, y: 3 },
+    ]);
+    expect(fragments[0]).toMatchObject({ hops: 1, durationMs: 1000, startDelayMs: 0 });
+    expect(fragments[1].hops).toBe(3);
+    expect(fragments[1].durationMs).toBeCloseTo(1297);
+    expect(fragments[1].startDelayMs).toBeCloseTo(247.5);
+  });
+
+  it('plans no fragments and draws no more when fewer than two fit in the bounds', () => {
+    const narrow = { cx: 12.5, cy: 5.5, rx: 2.5, ry: 0.6 };
+
+    expect(planFragments({ x: 12, y: 5 }, { x: 1, y: 0 }, narrow, draws(0, 0, 0, 0))).toEqual([]);
+  });
+});
+
+describe('planWalker', () => {
+  it('starts inside the bounds with a lifespan from the range', () => {
+    const bounds = world({}).bounds;
+    const planned = planWalker(bounds, [6, 20], draws(0, 0, 0.99, 0.5, 0, 0, 0));
+
+    expect(planned).toMatchObject({
+      cell: { x: 12, y: 5 },
+      generation: 0,
+      hops: 20,
+      duration: 1900,
+    });
+  });
+});
+
+describe('keepLast', () => {
+  it('adds the item and keeps only the last ones, without changing the input', () => {
+    const items = [1, 2] as const;
+
+    expect(keepLast(items, 3, 2)).toEqual([2, 3]);
+    expect(keepLast([], 1, 2)).toEqual([1]);
+    expect(items).toEqual([1, 2]);
   });
 });

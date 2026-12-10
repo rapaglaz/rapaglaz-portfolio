@@ -1,20 +1,18 @@
-import {
-  fragmentJumps,
-  isInside,
-  randomCellInside,
-  randomGait,
-  walkersForArea,
-  type Bounds,
-  type Cell,
-} from './hero-dots';
+import { walkersForArea, type Bounds, type Cell } from './hero-dots';
 import { anyHit, hitOwners, lineHits, sparkHits, type Line } from './hero-hits';
-import { planHop, type WalkerState, type World } from './hero-plan';
+import {
+  between,
+  keepLast,
+  planFragments,
+  planHop,
+  planWalker,
+  type Range,
+  type WalkerState,
+  type World,
+} from './hero-plan';
 import { Pool } from './hero-pool';
 import { readSparks } from './hero-sparks';
 import { trailSegment, type TrailSegment } from './hero-trail-segment';
-
-// Inclusive range from which a value is drawn at random
-export type Range = readonly [min: number, max: number];
 
 export type AtomFieldOptions = {
   maxWalkers: number;
@@ -50,10 +48,7 @@ const DEFAULT_GAP_PX = 22;
 const MIN_WALKERS = 4;
 const LINES_PER_WALKER = 2;
 const EASING = 'cubic-bezier(0.37, 0, 0.63, 1)';
-const FRAGMENT_HOPS: Range = [1, 3];
-const FRAGMENT_DURATION_MS: Range = [1000, 1300];
 const FRAGMENT_SPEED_UP = 0.65;
-const FRAGMENT_START_SPREAD_MS = 250;
 const SPLIT_FLASH_SCALE = 3.4;
 
 function cancelOthers(element: Element, keep: Animation): void {
@@ -107,7 +102,7 @@ export class AtomField {
   private resumeWaiters: (() => void)[] = [];
   private lastSplitAt = Number.NEGATIVE_INFINITY;
   private activeWalkers = 0;
-  private readonly lines = new Map<Walker, Line[]>();
+  private readonly lines = new Map<Walker, readonly Line[]>();
   private pausedAt = 0;
   private pausedTotalMs = 0;
 
@@ -228,22 +223,8 @@ export class AtomField {
 
   // The cell is chosen after the wait, so a resize during the wait moves the start too
   private newWalker(): Walker {
-    return {
-      cell: randomCellInside(this.bounds(), this.random),
-      generation: 0,
-      hopsLeft: this.between(this.options.lifespanHops, true),
-      duration: 1600 + this.random() * 600,
-      speedUp: 1,
-      peak: 1,
-      gait: randomGait(this.random),
-      dot: null,
-    };
-  }
-
-  private between([min, max]: Range, whole = false): number {
-    return whole
-      ? min + Math.floor(this.random() * (max - min + 1))
-      : min + this.random() * (max - min);
+    const { hops, ...walker } = planWalker(this.bounds(), this.options.lifespanHops, this.random);
+    return { ...walker, hopsLeft: hops, speedUp: 1, peak: 1, dot: null };
   }
 
   /*
@@ -270,7 +251,7 @@ export class AtomField {
       await this.run(this.newWalker());
     }
     if (!this.stopped) {
-      void this.live(slot, this.between(this.options.respawnDelayMs));
+      void this.live(slot, between(this.options.respawnDelayMs, this.random));
     }
   }
 
@@ -360,13 +341,15 @@ export class AtomField {
 
   private remember(walker: Walker, target: Cell): void {
     const lines = this.lines.get(walker);
-    lines?.push({
-      from: walker.cell,
-      to: target,
-      startMs: this.clock(),
-      durationMs: walker.duration,
-    });
-    lines?.splice(0, Math.max(0, lines.length - LINES_PER_WALKER));
+    if (lines) {
+      const line = {
+        from: walker.cell,
+        to: target,
+        startMs: this.clock(),
+        durationMs: walker.duration,
+      };
+      this.lines.set(walker, keepLast(lines, line, LINES_PER_WALKER));
+    }
   }
 
   // The tail follows the head with the same duration, so the visible snake keeps its length
@@ -419,11 +402,8 @@ export class AtomField {
   }
 
   private split(walker: Walker): void {
-    const bounds = this.bounds();
-    const jumps = fragmentJumps(this.random, walker.lastJump).filter(jump =>
-      isInside({ x: walker.cell.x + jump.x, y: walker.cell.y + jump.y }, bounds),
-    );
-    if (jumps.length < 2) {
+    const fragments = planFragments(walker.cell, walker.lastJump, this.bounds(), this.random);
+    if (fragments.length === 0) {
       return;
     }
     this.lastSplitAt = this.options.now();
@@ -447,24 +427,24 @@ export class AtomField {
       flash.finished.then(() => this.dim(dot), ignoreCancel);
     }
 
-    for (const jump of jumps) {
-      void this.runFragment({
+    for (const { next, hops, durationMs, gait, startDelayMs } of fragments) {
+      void this.runFragment(startDelayMs, {
         cell: { ...walker.cell },
-        next: { x: walker.cell.x + jump.x, y: walker.cell.y + jump.y },
+        next,
         generation: 1,
-        hopsLeft: this.between(FRAGMENT_HOPS, true),
-        duration: this.between(FRAGMENT_DURATION_MS),
+        hopsLeft: hops,
+        duration: durationMs,
         speedUp: FRAGMENT_SPEED_UP,
         peak: 1,
-        gait: randomGait(this.random),
+        gait,
         dot: null,
       });
     }
   }
 
-  private async runFragment(fragment: Walker): Promise<void> {
+  private async runFragment(delayMs: number, fragment: Walker): Promise<void> {
     try {
-      await this.delay(this.random() * FRAGMENT_START_SPREAD_MS);
+      await this.delay(delayMs);
     } catch {
       return;
     }
