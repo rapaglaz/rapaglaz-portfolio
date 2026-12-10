@@ -177,6 +177,12 @@ describe('AtomField split', () => {
       expect(fades.length).toBeGreaterThanOrEqual(2);
       expect(fades.length).toBeLessThanOrEqual(3);
       expect(tails).toHaveLength(draws.length - fades.length);
+      // The head stops in the last gap, short of the target dot
+      for (const fade of fades) {
+        const scale = Number(/\(([\d.]+)\)/.exec(String(fade.frames.at(-1)?.['transform']))?.[1]);
+        expect(scale).toBeGreaterThanOrEqual(0.2);
+        expect(scale).toBeLessThan(1);
+      }
       retracted += tails.length;
     }
     expect(retracted).toBeGreaterThan(0);

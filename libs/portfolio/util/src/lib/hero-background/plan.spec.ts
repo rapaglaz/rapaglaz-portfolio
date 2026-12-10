@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GAIT } from './grid';
 import { lineHits, type Line } from './hits';
-import { keepLast, planFragments, planHop, planWalker, type WalkerState, type World } from './plan';
+import {
+  keepLast,
+  lastHopEnd,
+  planFragments,
+  planHop,
+  planWalker,
+  type WalkerState,
+  type World,
+} from './plan';
 
 // A horizontal line through (10..14, 5): the head runs 0-1000 ms, the tail 1000-2000 ms
 const line: Line = { from: { x: 10, y: 5 }, to: { x: 14, y: 5 }, startMs: 0, durationMs: 1000 };
@@ -90,12 +98,12 @@ describe('planHop', () => {
 describe('planFragments', () => {
   it('draws each fragment in full before the next one', () => {
     // fragmentJumps: skipped direction, then three lengths; then per fragment hops, duration,
-    // gait (3 draws) and start delay
+    // gait (3 draws), start delay and the end of the last hop
     const random = draws(
       ...[0, 0, 0, 0],
-      ...[0, 0, 0, 0, 0, 0],
-      ...[0.99, 0.99, 0, 0, 0, 0.99],
-      ...[0, 0, 0, 0, 0, 0],
+      ...[0, 0, 0, 0, 0, 0, 0],
+      ...[0.99, 0.99, 0, 0, 0, 0.99, 0.5],
+      ...[0, 0, 0, 0, 0, 0, 1],
     );
     const fragments = planFragments({ x: 12, y: 5 }, undefined, world({}).bounds, random);
 
@@ -104,16 +112,31 @@ describe('planFragments', () => {
       { x: 12, y: 7 },
       { x: 12, y: 3 },
     ]);
-    expect(fragments[0]).toMatchObject({ hops: 1, durationMs: 800, startDelayMs: 0 });
+    expect(fragments[0]).toMatchObject({
+      hops: 1,
+      durationMs: 800,
+      startDelayMs: 0,
+      lastGapShare: 0.2,
+    });
     expect(fragments[1].hops).toBe(3);
     expect(fragments[1].durationMs).toBeCloseTo(1037.6);
     expect(fragments[1].startDelayMs).toBeCloseTo(247.5);
+    expect(fragments[1].lastGapShare).toBeCloseTo(0.5);
+    expect(fragments[2].lastGapShare).toBeCloseTo(0.8);
   });
 
   it('plans no fragments and draws no more when fewer than two fit in the bounds', () => {
     const narrow = { cx: 12.5, cy: 5.5, rx: 2.5, ry: 0.6 };
 
     expect(planFragments({ x: 12, y: 5 }, { x: 1, y: 0 }, narrow, draws(0, 0, 0, 0))).toEqual([]);
+  });
+});
+
+describe('lastHopEnd', () => {
+  it('ends the head inside the last gap between two dots', () => {
+    expect(lastHopEnd({ x: 3, y: 0 }, 0.5)).toBeCloseTo(2.5 / 3);
+    expect(lastHopEnd({ x: 0, y: -1 }, 0.2)).toBeCloseTo(0.2);
+    expect(lastHopEnd({ x: 0, y: 0 }, 0.5)).toBe(1);
   });
 });
 
