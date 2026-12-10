@@ -19,11 +19,12 @@ import { firstHit, seekHit, type HitTest } from './hits';
  *   a collision. `hits` is read only when a split is possible, because the shell reads the bright
  *   dots from the DOM.
  * - `planFragments()`: the fragments of a split, or none when fewer than two fit in the bounds.
+ * - `lastHopEnd()`: where the last hop of a fragment fades out, between two dots.
  *
  * The random draws keep a fixed order, so a seed gives the same walk. A hop draws the next cell,
  * then, only when a split is possible, the seek chance after a miss, the seek direction and the
- * split chance on a hit. A fragment draws its hops, duration, gait and start delay before the next
- * fragment draws.
+ * split chance on a hit. A fragment draws its hops, duration, gait, start delay and the end of its
+ * last hop before the next fragment draws.
  */
 
 // Inclusive range from which a value is drawn at random
@@ -58,12 +59,15 @@ export type FragmentPlan = {
   durationMs: number;
   gait: Gait;
   startDelayMs: number;
+  // Where the last hop fades out, as a share of its last gap between two dots
+  lastGapShare: number;
 };
 
 const SEEK_CHANCE = 0.3;
 const FRAGMENT_HOPS: Range = [1, 3];
 const FRAGMENT_DURATION_MS: Range = [800, 1040];
 const FRAGMENT_START_SPREAD_MS = 250;
+const FRAGMENT_LAST_GAP_SHARE: Range = [0.2, 0.8];
 
 export function between([min, max]: Range, random: () => number): number {
   return min + random() * (max - min);
@@ -122,5 +126,11 @@ export function planFragments(
     durationMs: between(FRAGMENT_DURATION_MS, random),
     gait: randomGait(random),
     startDelayMs: random() * FRAGMENT_START_SPREAD_MS,
+    lastGapShare: between(FRAGMENT_LAST_GAP_SHARE, random),
   }));
+}
+
+export function lastHopEnd(jump: Cell, lastGapShare: number): number {
+  const gaps = Math.abs(jump.x) + Math.abs(jump.y);
+  return gaps === 0 ? 1 : (gaps - 1 + lastGapShare) / gaps;
 }

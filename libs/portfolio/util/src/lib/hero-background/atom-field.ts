@@ -3,6 +3,7 @@ import { anyHit, hitOwners, lineHits, sparkHits, type Line } from './hits';
 import {
   between,
   keepLast,
+  lastHopEnd,
   planFragments,
   planHop,
   planWalker,
@@ -31,6 +32,7 @@ type Walker = WalkerState & {
   speedUp: number;
   peak: number;
   dot: Element | null;
+  lastGapShare: number;
 };
 
 const DEFAULT_OPTIONS: AtomFieldOptions = {
@@ -83,10 +85,11 @@ function aborted(): DOMException {
  *   luck alone. The hop is cut at the hit.
  * - `split()` ends the walker at the hit, and the walker it hit after its current hop. Up to 3
  *   fragments leave one after another in the other directions: brighter trails, no lit dots,
- *   1-3 hops, each hop faster (`speedUp`). The last hop of a fragment fades out on the way and
- *   leaves no line to hit, so the fragment does not stop on a dot. The split dot fades only after
- *   its flash, because `dim()` would cancel the flash. Fragments never split, so there is no chain
- *   reaction; splits may overlap after the cooldown, as long as the trail pool has room.
+ *   1-3 hops, each hop faster (`speedUp`). The last hop of a fragment fades out on the way,
+ *   ends at a random point between two dots and leaves no line to hit, so the fragment does not
+ *   stop on a dot. The split dot fades only after its flash, because `dim()` would cancel the
+ *   flash. Fragments never split, so there is no chain reaction; splits may overlap after the
+ *   cooldown, as long as the trail pool has room.
  * - All elements come from fixed pools that the template renders, so the field never adds DOM.
  * - Only `transform` and `opacity` are animated, so the compositor runs the field. `pause()`
  *   holds every animation and the clock of the lines (`clock()`), and the walkers wait on
@@ -226,7 +229,7 @@ export class AtomField {
   // The cell is chosen after the wait, so a resize during the wait moves the start too
   private newWalker(): Walker {
     const { hops, ...walker } = planWalker(this.bounds(), this.options.lifespanHops, this.random);
-    return { ...walker, hopsLeft: hops, speedUp: 1, peak: 1, dot: null };
+    return { ...walker, hopsLeft: hops, speedUp: 1, peak: 1, dot: null, lastGapShare: 1 };
   }
 
   /*
@@ -326,7 +329,10 @@ export class AtomField {
         [
           { transform: `scale${segment.axis}(0)`, opacity: 0 },
           { opacity: walker.peak, offset: 0.3 },
-          { transform: `scale${segment.axis}(1)`, opacity: fades ? 0 : walker.peak },
+          {
+            transform: `scale${segment.axis}(${fades ? lastHopEnd(jump, walker.lastGapShare) : 1})`,
+            opacity: fades ? 0 : walker.peak,
+          },
         ],
         { duration: walker.duration, easing: fades ? FADE_EASING : EASING, fill: 'forwards' },
       );
@@ -436,7 +442,7 @@ export class AtomField {
       flash.finished.then(() => this.dim(dot), ignoreCancel);
     }
 
-    for (const { next, hops, durationMs, gait, startDelayMs } of fragments) {
+    for (const { next, hops, durationMs, gait, startDelayMs, lastGapShare } of fragments) {
       void this.runFragment(startDelayMs, {
         cell: { ...walker.cell },
         next,
@@ -447,6 +453,7 @@ export class AtomField {
         peak: 1,
         gait,
         dot: null,
+        lastGapShare,
       });
     }
   }
