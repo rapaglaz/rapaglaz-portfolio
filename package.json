@@ -79,7 +79,7 @@
     "@nx/vitest": "24.1.1",
     "@nx/web": "24.1.1",
     "@nx/workspace": "24.1.1",
-    "@oxc-project/runtime": "0.161.0",
+    "@oxc-project/runtime": "0.162.0",
     "@playwright/test": "1.65.2",
     "@schematics/angular": "22.3.1",
     "@swc/helpers": "0.5.24",
