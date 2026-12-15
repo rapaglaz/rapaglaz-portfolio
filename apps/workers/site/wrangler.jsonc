@@ -1,0 +1,29 @@
+// Source of truth for the Worker that serves the static build of the portfolio. It has no code and
+// no bindings: Workers Static Assets serve the files, and asset requests do not count against the
+// daily request limit of the Free plan.
+//
+// Not an Nx project on purpose: the assets directory exists only after the app build, so the
+// check and deploy targets of the other Workers would fail here. The deploy-site-worker job in
+// .github/workflows/main-branch-ci-cd.yaml deploys it after the build.
+//
+// Routes stay in the Cloudflare dashboard: with no route keys, wrangler deploy leaves them
+// unchanged. Cutover: add the route rapaglaz.de/* for this Worker and remove the routes
+// rapaglaz.de/en* and rapaglaz.de/de* of site-fallback, which would still fetch from netcup.
+{
+  "name": "site",
+  "compatibility_date": "2026-12-01",
+  // workers.dev serves the build for the checks before the cutover; set to false after it
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../../../dist/apps/rapaglaz-portfolio/browser",
+    // the URL Rewrite Rules in the dashboard map /en, /en/, /de and /de/ to their index.html;
+    // auto or drop-trailing-slash would redirect /en/index.html back to /en and loop
+    "html_handling": "none",
+    // 404.html is a copy of index.csr.html, made in the deploy job: the app shell answers unknown
+    // paths with status 404, as the ErrorDocument in public/.htaccess does at netcup
+    "not_found_handling": "404-page",
+  },
+  // logs would record every page view
+  "observability": { "logs": { "enabled": false }, "traces": { "enabled": false } },
+}

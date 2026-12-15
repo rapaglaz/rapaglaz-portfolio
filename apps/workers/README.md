@@ -3,12 +3,13 @@
 The Workers behind `rapaglaz.de`. Each folder has the name of its Worker in Cloudflare, and
 its `wrangler.jsonc` is the source of truth for this Worker.
 
-| Worker                                        | Endpoint                       | Bindings and settings                                                                                                                                                       |
-| --------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`cv-download`](./cv-download/)               | `GET /download?file=cv/<name>` | R2 `PORTFOLIO_FILES` (`portfolio-files`), secret `TURNSTILE_SECRET`, rate limiter `DOWNLOAD_RATE_LIMITER` (10 per 60 s per IP); optional and not set: var `ALLOWED_ORIGINS` |
-| [`feature-flag`](./feature-flag/)             | `GET /feature-flag/<name>`     | KV `KV` (namespace `PORTFOLIO_FLAGS`), values `true` or `false`                                                                                                             |
-| [`portfolio-settings`](./portfolio-settings/) | `GET` or `HEAD /config`        | none; the Turnstile site key is public by design                                                                                                                            |
-| [`site-fallback`](./site-fallback/)           | `GET` or `HEAD /en*`, `/de*`   | none; routes are added by hand, see [Offline page](#offline-page)                                                                                                           |
+| Worker                                        | Endpoint                                             | Bindings and settings                                                                                                                                                       |
+| --------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`cv-download`](./cv-download/)               | `GET /download?file=cv/<name>`                       | R2 `PORTFOLIO_FILES` (`portfolio-files`), secret `TURNSTILE_SECRET`, rate limiter `DOWNLOAD_RATE_LIMITER` (10 per 60 s per IP); optional and not set: var `ALLOWED_ORIGINS` |
+| [`feature-flag`](./feature-flag/)             | `GET /feature-flag/<name>`                           | KV `KV` (namespace `PORTFOLIO_FLAGS`), values `true` or `false`                                                                                                             |
+| [`portfolio-settings`](./portfolio-settings/) | `GET` or `HEAD /config`                              | none; the Turnstile site key is public by design                                                                                                                            |
+| [`site-fallback`](./site-fallback/)           | `GET` or `HEAD /en*`, `/de*`                         | none; routes are added by hand, see [Offline page](#offline-page)                                                                                                           |
+| [`site`](./site/)                             | all other paths of `rapaglaz.de` (after the cutover) | none; Workers Static Assets with the app build, not an Nx project, see [Static site](#static-site)                                                                          |
 
 ## Offline page
 
@@ -41,6 +42,29 @@ with a page of the portfolio, so that a visitor sees a clear message instead of 
 
 The frontend validates `/config` and `/feature-flag` with Valibot and reads `/download` as a blob.
 The download flow is described in [Security notes](../../docs/SECURITY.md).
+
+## Static site
+
+The portfolio moves from the web host at netcup to the Worker `site`. Its
+[`wrangler.jsonc`](./site/wrangler.jsonc) has no code and no bindings: Workers Static Assets serve
+`dist/apps/rapaglaz-portfolio/browser`, and asset requests do not count against the daily request
+limit of the Free plan.
+
+- `site` is not an Nx project. The assets directory exists only after the app build, so the `check`
+  and `deploy` targets of the other Workers would fail for it. The job `deploy-site-worker` in the
+  main workflow downloads the build artifact, copies `index.csr.html` to `404.html` and deploys.
+  The repository variable `DEPLOY_SITE_WORKER` must be `true`; a missing variable deploys nothing.
+- The FTPS deploy to netcup keeps running until the cutover is final, so a rollback serves the
+  current build.
+- The dashboard rules stay in front of the Worker: the Redirect Rule for `/`, the URL Rewrite Rules
+  for `/en` and `/de`, and the header Transform Rule. `html_handling` is `none`, because the
+  automatic trailing-slash handling would redirect the rewritten `/en/index.html` back to `/en`.
+- `public/.assetsignore` keeps `.htaccess`, which only netcup reads, out of the upload.
+
+Cutover in the dashboard: add the route `rapaglaz.de/*` for `site` and remove the routes
+`rapaglaz.de/en*` and `rapaglaz.de/de*` of `site-fallback`, which would still fetch the pages from
+netcup. The routes of the other Workers are more specific and stay. Rollback: the same steps in
+reverse.
 
 ## Configuration
 
