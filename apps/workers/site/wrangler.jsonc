@@ -7,13 +7,13 @@
 // .github/workflows/main-branch-ci-cd.yaml deploys it after the build.
 //
 // Routes stay in the Cloudflare dashboard: with no route keys, wrangler deploy leaves them
-// unchanged. Cutover: add the route rapaglaz.de/* for this Worker and remove the routes
-// rapaglaz.de/en* and rapaglaz.de/de* of site-fallback, which would still fetch from netcup.
+// unchanged. Route since the cutover on 2026-12-15: rapaglaz.de/* (www.rapaglaz.de is redirected to
+// the apex by a Redirect Rule before any Worker runs).
 {
   "name": "site",
   "compatibility_date": "2026-12-01",
-  // workers.dev serves the build for the checks before the cutover; set to false after it
-  "workers_dev": true,
+  // the site is served only on rapaglaz.de; workers.dev was used for the checks before the cutover
+  "workers_dev": false,
   "preview_urls": false,
   "assets": {
     "directory": "../../../dist/apps/rapaglaz-portfolio/browser",
