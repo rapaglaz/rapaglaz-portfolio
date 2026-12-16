@@ -2,7 +2,7 @@
 // and workers_dev set to false, wrangler deploy leaves them unchanged. Bindings, compatibility date
 // and observability match the active version on 2026-10-17 (wrangler versions view).
 {
-  "name": "feature-flag",
+  "name": "rapaglaz-feature-flag",
   "main": "index.ts",
   "compatibility_date": "2025-02-04",
   "workers_dev": false,

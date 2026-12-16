@@ -10,7 +10,7 @@
 // unchanged. Route since the cutover on 2026-12-15: rapaglaz.de/* (www.rapaglaz.de is redirected to
 // the apex by a Redirect Rule before any Worker runs).
 {
-  "name": "site",
+  "name": "rapaglaz-site",
   "compatibility_date": "2026-12-01",
   // the site is served only on rapaglaz.de; workers.dev was used for the checks before the cutover
   "workers_dev": false,
