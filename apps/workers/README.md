@@ -26,21 +26,19 @@ limit of the Free plan.
   and `deploy` targets of the other Workers would fail for it. The job `deploy-site-worker` in the
   main workflow downloads the build artifact, copies `index.csr.html` to `404.html` and deploys.
   The repository variable `DEPLOY_SITE_WORKER` must be `true`; a missing variable deploys nothing.
-- The FTPS deploy to netcup keeps running until the cutover is final, so a rollback serves the
-  current build.
 - The dashboard rules run in front of the Worker: the Redirect Rules for `/` (by `Accept-Language`)
   and for `www.rapaglaz.de` (301 to the apex, path and query kept), the URL Rewrite Rules that map
   `/en`, `/en/`, `/de` and `/de/` to their `index.html`, and the header Transform Rule.
   `html_handling` is `none`, because the automatic trailing-slash handling would redirect the
   rewritten `/en/index.html` back to `/en`.
 - `workers_dev` is `false`: the build was checked on workers.dev before the cutover only.
-- `public/.assetsignore` keeps `.htaccess`, which only netcup reads, out of the upload.
 
 Cutover on 2026-12-15 in the dashboard: the route `rapaglaz.de/*` for `site` was added and the
 routes `rapaglaz.de/en*` and `rapaglaz.de/de*` of the former Worker `site-fallback` (an offline page
 in front of netcup, removed on 2026-12-16) were removed. The routes of the other Workers are more
-specific and stay. Rollback while netcup still runs: remove the route of `site`; the DNS records of
-the apex still point to the web host at netcup, so the pages come from there again.
+specific and stay. On 2026-12-16 the apex and `www` records were changed to `AAAA 100::` (proxied,
+no origin) and the FTPS deploy to netcup was removed, so there is no second host any more. A bad
+deploy of `site` is undone with `npx --yes wrangler@4.151.1 rollback` in `apps/workers/site`.
 
 ## Renaming the Workers
 
