@@ -8,7 +8,7 @@ const BASE_CLASSES = [
   'border-slate-700 bg-[color-mix(in_srgb,var(--color-primary)_10%,var(--color-base-100))] text-slate-900',
   'shadow-[0_1px_2px_color-mix(in_srgb,var(--color-base-content)_15%,transparent),0_4px_12px_color-mix(in_srgb,var(--color-primary)_30%,transparent)]',
   'dark:border-emerald-200/80 dark:text-emerald-300/80',
-  'dark:shadow-[0_1px_2px_rgb(0_0_0/45%),0_4px_14px_color-mix(in_srgb,var(--color-primary)_20%,transparent)]',
+  'dark:shadow-[0_0_0_rgb(0_0_0/61%),0_0_23px_color-mix(in_srgb,var(--color-primary)_11%,transparent)]',
 ].join(' ');
 
 const SIZE_CLASSES: Record<BadgeSize, string> = {
