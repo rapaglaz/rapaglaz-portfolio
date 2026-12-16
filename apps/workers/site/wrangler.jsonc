@@ -6,9 +6,10 @@
 // check and deploy targets of the other Workers would fail here. The deploy-site-worker job in
 // .github/workflows/main-branch-ci-cd.yaml deploys it after the build.
 //
-// Routes stay in the Cloudflare dashboard: with no route keys, wrangler deploy leaves them
-// unchanged. Route since the cutover on 2026-12-15: rapaglaz.de/* (www.rapaglaz.de is redirected to
-// the apex by a Redirect Rule before any Worker runs).
+// Routing stays in the Cloudflare dashboard: with no route keys, wrangler deploy leaves it
+// unchanged. Since 2026-12-16 the Worker is the Custom Domain rapaglaz.de (before: the route
+// rapaglaz.de/*). The routes of the API Workers on the same hostname run before it, and
+// www.rapaglaz.de is redirected to the apex by a Redirect Rule before any Worker runs.
 {
   "name": "rapaglaz-site",
   "compatibility_date": "2026-12-01",

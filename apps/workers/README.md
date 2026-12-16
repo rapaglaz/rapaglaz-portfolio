@@ -36,9 +36,20 @@ limit of the Free plan.
 Cutover on 2026-12-15 in the dashboard: the route `rapaglaz.de/*` for `site` was added and the
 routes `rapaglaz.de/en*` and `rapaglaz.de/de*` of the former Worker `site-fallback` (an offline page
 in front of netcup, removed on 2026-12-16) were removed. The routes of the other Workers are more
-specific and stay. On 2026-12-16 the apex and `www` records were changed to `AAAA 100::` (proxied,
-no origin) and the FTPS deploy to netcup was removed, so there is no second host any more. A bad
-deploy of `site` is undone with `npx --yes wrangler@4.151.1 rollback` in `apps/workers/site`.
+specific and stay. On 2026-12-16 the FTPS deploy to netcup was removed, so there is no second
+host any more, and the route `rapaglaz.de/*` was replaced with the Custom Domain `rapaglaz.de`:
+
+- The Custom Domain makes `site` the origin of `rapaglaz.de`. Cloudflare manages its DNS record
+  (`AAAA 100::`, read-only) and an Advanced Certificate at no cost.
+- The routes of the other Workers (`/config*`, `/download*`, `/feature-flag*`) run before the
+  Custom Domain and answer themselves, so the API is unchanged.
+- `www.rapaglaz.de` has a proxied `AAAA 100::` record without an origin; the Redirect Rule answers
+  every request with a 301 to the apex.
+- The dashboard refuses a Custom Domain while any DNS record exists on the hostname, not only a
+  CNAME. Removing the record first leaves the name without an answer for a short time, and
+  resolvers can cache this for the negative TTL of the zone (3600 s).
+- A bad deploy of `site` is undone with `npx --yes wrangler@4.151.1 rollback` in
+  `apps/workers/site`.
 
 ## Renaming the Workers
 
@@ -53,8 +64,8 @@ new Worker and leaves the old one with its routes, so the switch happens in the 
 
 ## Configuration
 
-- The routes are managed in the Cloudflare dashboard. The configs have no route keys and set
-  `workers_dev` to `false`, so `wrangler deploy` does not change the routes.
+- The routes and the Custom Domain of `site` are managed in the Cloudflare dashboard. The configs
+  have no route keys and set `workers_dev` to `false`, so `wrangler deploy` does not change them.
 - Bindings and vars are in `wrangler.jsonc`, and a deploy replaces the values in the dashboard.
 - Secrets are set with `wrangler secret put`, and a deploy does not change them. `cv-download`
   marks `TURNSTILE_SECRET` as required, so its deploy fails without this secret.
