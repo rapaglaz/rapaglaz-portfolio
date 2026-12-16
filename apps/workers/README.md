@@ -1,7 +1,10 @@
 # Cloudflare Workers
 
-The Workers behind `rapaglaz.de`. Each folder has the name of its Worker in Cloudflare, and
-its `wrangler.jsonc` is the source of truth for this Worker.
+The Workers behind `rapaglaz.de`. Each folder holds one Worker, and its `wrangler.jsonc` is the
+source of truth for this Worker. In Cloudflare the Workers of this repository carry the prefix
+`rapaglaz-` (for example `rapaglaz-cv-download`), so that they stand apart from the Workers of other
+sites in the same account; the folders and Nx projects keep the short names. `site-fallback` keeps
+its old name, because it has no routes and is removed after the rollback window.
 
 | Worker                                        | Endpoint                         | Bindings and settings                                                                                                                                                       |
 | --------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -71,6 +74,17 @@ Cutover on 2026-12-15 in the dashboard: the route `rapaglaz.de/*` for `site` was
 routes `rapaglaz.de/en*` and `rapaglaz.de/de*` of `site-fallback` were removed, as they would still
 fetch the pages from netcup. The routes of the other Workers are more specific and stay. Rollback
 while netcup still runs: remove the route of `site` and add the two routes of `site-fallback` again.
+
+## Renaming the Workers
+
+On 2026-12-16 the Workers got the prefix `rapaglaz-`. `wrangler deploy` with a new name creates a
+new Worker and leaves the old one with its routes, so the switch happens in the dashboard:
+
+1. Before the merge: `npx --yes wrangler@4.151.1 secret put TURNSTILE_SECRET --name rapaglaz-cv-download`
+   (wrangler offers to create the Worker). The deploy of `rapaglaz-cv-download` fails without it.
+2. After the merge, CI deploys the renamed Workers without routes; production does not change.
+3. In the dashboard, move each route to the Worker with the new name and check the endpoint.
+4. Rollback: move the routes back to the old Workers, which stay until the check is done.
 
 ## Configuration
 

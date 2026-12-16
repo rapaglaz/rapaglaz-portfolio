@@ -2,7 +2,7 @@
 // and workers_dev set to false, wrangler deploy leaves them unchanged. Bindings, compatibility date
 // and observability match the active version on 2026-10-17 (wrangler versions view).
 {
-  "name": "cv-download",
+  "name": "rapaglaz-cv-download",
   "main": "index.ts",
   "compatibility_date": "2025-10-31",
   "workers_dev": false,
