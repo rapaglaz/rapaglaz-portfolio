@@ -6,8 +6,7 @@ CV download endpoint.
 ## Headers
 
 The security headers are set at the Cloudflare edge, not in this repository. A Response Header
-Transform Rule (`security-headers`) sets all five headers with "Set static" on all requests. Until
-the move to Cloudflare Workers on 2026-12-15, the web host at netcup sent HSTS.
+Transform Rule (`security-headers`) sets all five headers with "Set static" on all requests.
 The Workers in [`apps/workers/`](../apps/workers/) set only the headers of their own responses.
 
 ```http

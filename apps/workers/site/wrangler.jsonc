@@ -21,7 +21,7 @@
     // auto or drop-trailing-slash would redirect /en/index.html back to /en and loop
     "html_handling": "none",
     // 404.html is a copy of index.csr.html, made in the deploy job: the app shell answers unknown
-    // paths with status 404, as the ErrorDocument in public/.htaccess does at netcup
+    // paths with status 404, and the router shows "Page not found"
     "not_found_handling": "404-page",
   },
   // logs would record every page view

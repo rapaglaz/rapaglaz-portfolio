@@ -141,11 +141,11 @@ shows the page that the visitor asked for, so a reload of the browser retries it
 the path without the query string. An error on an error page itself is not redirected again, so
 there is no loop. The prerender does not use the handler, so a failing route still fails the build.
 
-An address that a visitor types in is answered by the web host before the app starts, because the
-site is static. `public/.htaccess` tells the host (Apache at netcup) to answer a 404 with
-`index.csr.html`, the shell of the app. The visitor gets the status 404, the address stays, and the
-router shows "Page not found". The upload of the build artifact in the main workflow sets
-`include-hidden-files`, because the action would drop `.htaccess` otherwise.
+An address that a visitor types in is answered by the host before the app starts, because the
+site is static. The Worker `site` (Workers Static Assets) answers an unknown path with `404.html`,
+a copy of `index.csr.html` that the deploy job makes, so the visitor gets the shell of the app with
+the status 404, the address stays, and the router shows "Page not found". See
+[`apps/workers/README.md`](../apps/workers/README.md#static-site).
 
 The static server of the E2E run has no such rule and answers an unknown path with its own 404. For
 this reason the E2E tests start on a real page and move on with the history API.

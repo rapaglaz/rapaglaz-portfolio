@@ -60,13 +60,15 @@ checks, because dependency updates can break things that lint and build do not c
 `e2e-tests` after `build`. `workflow-lint` runs actionlint and zizmor, because a direct push to
 `main` skips the PR checks. `sonar` and `workflow-lint` do not block the deploy.
 
-`deploy` needs `lint`, `test`, `build` and `e2e-tests`. It downloads the build artifact of the same
-run, which is the build that E2E tested, and uploads it over FTPS. There is no second build. The FTP
-secrets are in the `production` environment.
+`deploy-site-worker` and `deploy-workers` need `lint`, `test`, `build` and `e2e-tests`.
+`deploy-site-worker` downloads the build artifact of the same run, which is the build that E2E
+tested, and deploys it to the Worker `site` (Workers Static Assets). There is no second build.
+`deploy-workers` deploys the Workers of the API that changed since the last green run. The
+Cloudflare secrets are in the `production` environment.
 
-The repository variable `DEPLOY_SITE` stops site deploys without a commit, for example during an
-incident: the job is skipped while the variable is `false`. A missing variable deploys, so Renovate
-merges deploy too.
+The repository variables `DEPLOY_SITE_WORKER` and `DEPLOY_WORKERS` stop these deploys without a
+commit, for example during an incident: a job runs only while its variable is `true`. See
+[`apps/workers/README.md`](../apps/workers/README.md).
 
 ## E2E
 

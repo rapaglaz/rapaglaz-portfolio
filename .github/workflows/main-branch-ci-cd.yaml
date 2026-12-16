@@ -160,7 +160,6 @@ jobs:
         with:
           name: build-artifact-main
           path: dist/apps/rapaglaz-portfolio/browser
-          include-hidden-files: true
           retention-days: 1
 
   e2e-tests:
@@ -194,42 +193,6 @@ jobs:
           build-artifact-name: build-artifact-main
           report-artifact-name: playwright-report-main-${{ matrix.browser }}
           report-retention-days: 7
-
-  deploy:
-    needs: [lint, test, build, e2e-tests]
-    # workflow_dispatch can run this workflow on any branch, but only main deploys.
-    # Kill switch: set the repository variable DEPLOY_SITE to false to stop site deploys without a
-    # commit, e.g. during an incident. Unlike DEPLOY_WORKERS below, a missing variable deploys.
-    if: >-
-      !cancelled() &&
-      github.ref == 'refs/heads/main' &&
-      vars.DEPLOY_SITE != 'false' &&
-      needs.lint.result == 'success' &&
-      needs.build.result == 'success' &&
-      needs.test.result == 'success' &&
-      needs.e2e-tests.result == 'success'
-    runs-on: ubuntu-latest
-    # the deploy secrets live in this environment, which only main can use
-    environment: production
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - name: Download build artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: build-artifact-main
-          path: ./dist/apps/rapaglaz-portfolio/browser
-
-      - name: Deploy (FTP)
-        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USER }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          server-dir: /
-          local-dir: ./dist/apps/rapaglaz-portfolio/browser/
 
   deploy-workers:
     needs: [lint, test, build, e2e-tests]
@@ -300,8 +263,7 @@ jobs:
           WORKERS: ${{ steps.affected.outputs.workers }}
         run: pnpm nx run-many -t deploy -p "$WORKERS" --excludeTaskDependencies
 
-  # Deploys the static build to the Worker "site" (Workers Static Assets). Runs next to the FTPS
-  # deploy until the cutover is final, so that netcup keeps the current build for a rollback.
+  # Deploys the static build to the Worker "site" (Workers Static Assets), the host of the site.
   deploy-site-worker:
     needs: [lint, test, build, e2e-tests]
     # Kill switch: set the repository variable DEPLOY_SITE_WORKER to anything but true to stop
@@ -337,8 +299,8 @@ jobs:
           name: build-artifact-main
           path: ./dist/apps/rapaglaz-portfolio/browser
 
-      # Workers Static Assets answer unknown paths with the nearest 404.html; netcup used the
-      # ErrorDocument in public/.htaccess for this
+      # Workers Static Assets answer unknown paths with the nearest 404.html: the app shell with
+      # status 404, so the router shows "Page not found"
       - name: Add 404 page
         run: cp dist/apps/rapaglaz-portfolio/browser/index.csr.html dist/apps/rapaglaz-portfolio/browser/404.html
 

@@ -15,12 +15,13 @@ no request.
 **Alternatives considered.**
 
 - SSR with a Node server. Rendering per request has no benefit, because the build already has all
-  content from the repository. Production consists of static files over FTPS, with no Node server.
+  content from the repository. Production consists of static files, with no Node server.
 - Client-side rendering only, as before #91. The HTML is empty until the bundle has run.
 
 **Consequences.**
 
-- Production consists of static files: `main` deploys the tested build over FTPS.
+- Production consists of static files: `main` deploys the tested build, over FTPS to netcup until
+  2026-12-15 and to Workers Static Assets since then.
 - Cloudflare rules outside this repository decide which file a URL returns. Until 2026-10-18, both
   rewrites pointed to the English prerender, so `/de` returned `lang="en"`
   ([#792](https://github.com/rapaglaz/rapaglaz-portfolio/pull/792)). A new locale or route needs
