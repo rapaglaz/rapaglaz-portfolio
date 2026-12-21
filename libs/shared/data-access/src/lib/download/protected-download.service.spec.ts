@@ -41,6 +41,8 @@ describe('ProtectedDownloadService', () => {
   });
 
   it('requests the file under the cv/ prefix with the Turnstile token in the context', async () => {
+    vi.spyOn(window.URL, 'createObjectURL').mockReturnValue('blob:cv-download');
+    vi.spyOn(window.URL, 'revokeObjectURL').mockImplementation(() => undefined);
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
       this: HTMLAnchorElement,
     ) {
