@@ -26,6 +26,10 @@ limit of the Free plan.
   and `deploy` targets of the other Workers would fail for it. The job `deploy-site-worker` in the
   main workflow downloads the build artifact, copies `index.csr.html` to `404.html` and deploys.
   The repository variable `DEPLOY_SITE_WORKER` must be `true`; a missing variable deploys nothing.
+- The same job writes `_headers`: files with a hash in the name get
+  `Cache-Control: public, max-age=31536000, immutable`, all others keep the Cloudflare default
+  `max-age=0, must-revalidate`. The rules name every file, because a wildcard such as `/chunk-*` also
+  matches a missing file, and the browser would keep the 404 for a year. Cloudflare allows 100 rules.
 - The dashboard rules run in front of the Worker: the Redirect Rules for `/` (by `Accept-Language`)
   and for `www.rapaglaz.de` (301 to the apex, path and query kept), the URL Rewrite Rules that map
   `/en`, `/en/`, `/de` and `/de/` to their `index.html`, and the header Transform Rule.
