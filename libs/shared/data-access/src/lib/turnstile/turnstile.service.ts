@@ -19,6 +19,8 @@ import {
   Subscription,
   switchMap,
   throwError,
+  timeout,
+  timer,
 } from 'rxjs';
 import { TurnstileModal } from './turnstile-modal';
 
@@ -57,6 +59,10 @@ export class TurnstileService {
   private readonly logger = inject(LoggerService);
 
   private static readonly SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+  // all attempts together
+  private static readonly SCRIPT_TIMEOUT_MS = 15_000;
+  // only until the challenge becomes interactive, then the user has the time they need
+  private static readonly SILENT_TIMEOUT_MS = 30_000;
 
   private scriptLoad$: Observable<void> | null = null;
   private dialog: Dialog | null = null;
@@ -122,6 +128,10 @@ export class TurnstileService {
       });
     }).pipe(
       retry({ count: 2 }),
+      timeout({
+        first: TurnstileService.SCRIPT_TIMEOUT_MS,
+        with: () => throwError(() => new Error('Turnstile script timed out')),
+      }),
       catchError(err => {
         this.scriptLoad$ = null;
         return throwError(() => err);
@@ -149,6 +159,11 @@ export class TurnstileService {
           return;
         }
 
+        const silentTimeout = timer(TurnstileService.SILENT_TIMEOUT_MS).subscribe(() =>
+          subscriber.error(new Error('Turnstile verification timed out')),
+        );
+        context.subscriptions.add(silentTimeout);
+
         try {
           const language = this.activeLang();
           context.widgetId = turnstile.render(context.container, {
@@ -163,6 +178,7 @@ export class TurnstileService {
             },
             'error-callback': () => subscriber.error(new Error('Turnstile verification failed')),
             'before-interactive-callback': () => {
+              silentTimeout.unsubscribe();
               if (!subscriber.closed) {
                 this.showModalWithWidget(context, () => subscriber.complete(), restoreFocus);
               }

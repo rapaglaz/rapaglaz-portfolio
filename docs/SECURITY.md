@@ -41,7 +41,9 @@ download goes through Cloudflare Turnstile and a Worker
 ([ADR 0003](./adr/0003-cv-download-turnstile-worker.md)):
 
 1. The user clicks "CV".
-2. Turnstile runs, usually invisibly, sometimes with a challenge.
+2. Turnstile runs, usually invisibly, sometimes with a challenge. When the script does not load
+   within 15 seconds or the invisible check does not answer within 30 seconds, the user sees an
+   error and can try again. A visible challenge has no time limit.
 3. `turnstile.interceptor` sends the token to the Worker in the `cf-turnstile-response` header.
 4. The Worker checks the origin allow-list, then a per-IP rate limit of 10 requests per minute
    (`DOWNLOAD_RATE_LIMITER`). The counters are kept per Cloudflare location and are eventually
