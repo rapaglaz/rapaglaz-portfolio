@@ -48,7 +48,7 @@ export async function visitPortfolio(page: Page, url = '/', openToWork = true): 
 
 export async function mockTurnstileAPI(
   page: Page,
-  outcome: 'token' | 'error' = 'token',
+  outcome: 'token' | 'error' | 'silent' = 'token',
 ): Promise<void> {
   // must be registered before page.goto - init scripts don't apply to a loaded page
   await page.addInitScript(mockOutcome => {
@@ -61,6 +61,7 @@ export async function mockTurnstileAPI(
           'before-interactive-callback'?: () => void;
         },
       ): string => {
+        if (mockOutcome === 'silent') return 'mock-widget-id';
         setTimeout(() => {
           if (mockOutcome === 'error') {
             options['error-callback']?.();

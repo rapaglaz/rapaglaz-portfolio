@@ -256,6 +256,23 @@ test.describe('CV Download - Turnstile Verification Failures', () => {
     await expect(cvButton).toBeEnabled();
   });
 
+  test('shows an error and allows a retry when Turnstile never answers', async ({ page }) => {
+    await page.clock.install();
+    await mockTurnstileAPI(page, 'silent');
+    await visitPortfolio(page);
+
+    const cvButton = page.getByTestId('cv-download-btn');
+    await cvButton.click();
+    await expect(cvButton).toHaveAttribute('aria-busy', 'true');
+    // the timeout starts when the widget is rendered
+    await page.locator('body > div[style*="-9999px"]').waitFor({ state: 'attached' });
+    await page.clock.fastForward(31_000);
+
+    await expect(page.getByRole('alert')).toContainText('Download failed');
+    await expect(cvButton).toHaveAttribute('aria-busy', 'false');
+    await expect(cvButton).toHaveAttribute('aria-disabled', 'false');
+  });
+
   test('handles Turnstile script load failure', async ({ page }) => {
     await visitPortfolio(page);
     await page.route('**/challenges.cloudflare.com/**', route => route.abort('failed'));

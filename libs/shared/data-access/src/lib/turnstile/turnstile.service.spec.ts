@@ -20,6 +20,7 @@ describe('TurnstileService (integration)', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     delete (window as any).turnstile;
     document.querySelectorAll('script[src*="turnstile"]').forEach(script => script.remove());
     vi.restoreAllMocks();
@@ -157,6 +158,63 @@ describe('TurnstileService (integration)', () => {
 
     expect(renderSpy).toHaveBeenCalled();
     expect(removeSpy).toHaveBeenCalledWith('widget-err');
+  });
+
+  it('fails when the script never finishes loading and loads a new one on the next call', async () => {
+    vi.useFakeTimers();
+    const rejection = expect(firstValueFrom(service.getToken$('site-key'))).rejects.toThrow(
+      'Turnstile script timed out',
+    );
+    const stalledScript = document.querySelector('script[src*="turnstile"]')!;
+
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    await rejection;
+    const subscription = service.getToken$('site-key').subscribe();
+    expect(stalledScript.isConnected).toBe(false);
+    expect(document.querySelectorAll('script[src*="turnstile"]')).toHaveLength(1);
+    subscription.unsubscribe();
+  });
+
+  it('fails and removes the widget when the silent verification never answers', async () => {
+    vi.useFakeTimers();
+    const render = vi.fn((_container: HTMLElement) => 'silent-widget');
+    const remove = vi.fn();
+    (window as any).turnstile = { render, remove };
+    const error = vi.fn();
+    service.getToken$('site-key').subscribe({ error });
+    await vi.waitFor(() => expect(render).toHaveBeenCalled());
+
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(error).toHaveBeenCalledExactlyOnceWith(new Error('Turnstile verification timed out'));
+    expect(remove).toHaveBeenCalledExactlyOnceWith('silent-widget');
+    expect(render.mock.calls[0][0].isConnected).toBe(false);
+  });
+
+  it('does not time out while the user solves an interactive challenge', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const render = vi.fn((_container: HTMLElement, _options: Record<string, any>) => 'slow-widget');
+    (window as any).turnstile = { render, remove: vi.fn() };
+    const next = vi.fn();
+    const error = vi.fn();
+    const subscription = service.getToken$('site-key').subscribe({ next, error });
+    await vi.waitFor(() => expect(render).toHaveBeenCalled());
+    const options = render.mock.calls[0][1];
+
+    try {
+      options['before-interactive-callback']();
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      expect(error).not.toHaveBeenCalled();
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+      options['callback']('slow-token');
+      expect(next).toHaveBeenCalledExactlyOnceWith('slow-token');
+    } finally {
+      subscription.unsubscribe();
+    }
   });
 
   it('loads the script once and reuses the API for subsequent tokens', async () => {
